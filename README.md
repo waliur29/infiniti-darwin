@@ -190,7 +190,7 @@ Forking is welcome — if this succeeds, the goal is that anyone can
 use it easily **and** fork it to update/develop it themselves.
 
 ```sh
-git remote add upstream https://github.com/waliur529/oneplus15-ios.git
+git remote add upstream https://github.com/waliur29/oneplus15-ios.git
 git fetch upstream
 git merge upstream/main   # or: git rebase upstream/main
 ```
