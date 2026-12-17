@@ -1,0 +1,67 @@
+# OnePlus 15 RAM boot probe v34 — PRIVATE
+
+## v33 result (proven — enumeration breakthrough)
+- Photo (01:53, crop-checked): full stripes, early-DXE 5 white
+  blocks, bottom band green+3 (StartImage), loader stage 6 (USB
+  started), cyan USB sub-stage **3** (host connected), magenta
+  small blocks 15, yellow small blocks **10** (connected event),
+  red exception line(s). Middle diagnostic rows: yellow 1 (Qcom
+  USB device handle), white 1 (USB config protocol present),
+  green 1 (Clock protocol present); no blue EFI_USBFN_IO blocks
+  visible.
+- probe-log: hash OK, product `canoe`, unlocked yes,
+  `Booting OKAY`; **xnuloader fastboot appeared on the PC at
+  t+35s and stayed to at least t+110s** (log ends there).
+- Versus v31 (cyan 2, NoEvent only, no fastboot): the stub Clock
+  protocol at KingMark6 + UsbConfigDxe dispatched right after it
+  let the USB config chain enumerate.
+
+## v34 next step: kernel payload
+- Same proven v33 UEFI/loader image (img sha256
+  `c172019d4dc85df7b33f42030e69c8a9c5b13244cfdc60eea359aa342c27ef05`,
+  header v3). No UEFI rebuild in this step.
+- Script: compatibility check (product `canoe`, unlocked),
+  `fastboot boot` (RAM only), wait up to 120 s for `xnuloader`,
+  `getvar product/result`, save `loader-log.txt`, stage a
+  kernel-only XNUP payload (kernel 20,612,320 bytes + cmdline
+  `cpus=1 launchd_unsecure_cache=1 epoch=...` + usb=1; no
+  ramdisk/system image yet), `oem run`, then capture
+  `oem log` / `get_staged log.txt` every 15 s for 5 minutes.
+  Any failed step stops before `oem run`.
+- This only proves whether the Darwin kernel starts on SM8850.
+  Userspace/Home Screen are later steps; result unknown.
+
+## Marker meanings
+- Bottom band: white+7/+8 connecting USB handles, cyan+1
+  searching, yellow+2 LoadImage, green+3 StartImage, magenta+4
+  loader returned, magenta+5 loader not found, magenta+6/+7/+8
+  LoadImage errors.
+- Orange blocks: sub-checkpoints between KingMark5 and
+  KingMark6 (1 SPI/HSUart/PmicGlink, 2 UsbPwrCtrl/OplusSecurity/
+  UsbfnDwc3, 3 AcpiTable/Buttons/Display/SimpleFb).
+- Middle diagnostic rows: blue = EFI_USBFN_IO handles, yellow =
+  Qcom USB device handles, white 1/0 = USB config protocol
+  present, green 1/0 = Clock protocol present.
+- Top white blocks: 1 entry, 2 GOP/platform, 3 watchdog,
+  4 payload parsed, 5 USB start attempted, 6 USB started,
+  7 USB unavailable, 8 kernel payload. Red line = exception.
+- Cyan blocks: 1 loop, 2 handle_event returned, **3 host
+  connected**, 4 first command.
+- Magenta small blocks: 1 USB protocol found, 2 start_ex OK,
+  then 1+log2 of handle_event returns (cap 16).
+- Yellow small blocks: last USB event (10 connected,
+  11 disconnected; none = NoEvent only).
+
+## Compatibility
+- OnePlus 15 only (PLK110 / product `canoe`), bootloader
+  unlocked. RAM-only: no flash, no wipe, no repartition.
+
+## Run
+1. Extract into a **new, separate folder**; do not mix old files.
+2. Phone in fastboot mode, USB connected, run `1-probe.cmd`.
+3. Keep USB connected the whole run (about 7 minutes: xnuloader
+   wait + kernel log capture). Photo/video the screen.
+4. Send `probe-log.txt`, `loader-log.txt`, `log.txt` and the
+   screen photo/video.
+5. If stuck, hold Power to force-restart back to Android. Do
+   not rerun after a failure.

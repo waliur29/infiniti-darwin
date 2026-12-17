@@ -1,5 +1,17 @@
 # Changelog
 
+## v34 probe (2026-12-18)
+- v33 result: **USB enumeration proven.** Photo crop-checked:
+  green+3, loader stage 6, cyan sub-stage 3 (host connected),
+  magenta 15, yellow 10 (connected event); diagnostic rows
+  yellow 1 / white 1 / green 1. probe-log: hash OK, canoe,
+  unlocked yes, Booting OKAY, **xnuloader fastboot on the PC
+  from t+35s to at least t+110s**.
+- v34 keeps the proven v33 image and adds the kernel payload
+  path: wait for xnuloader, save loader log, stage a
+  kernel-only payload (`cpus=1`), `oem run`, capture the log
+  for 5 minutes. No ramdisk/system image yet. Result pending.
+
 ## v33 probe (2026-12-18)
 - v32 result: video (11.2 s) frame-checked — bottom band white 2
   at ~7.5 s, then white 5 (KingMark5) from ~8.5 s to the end;

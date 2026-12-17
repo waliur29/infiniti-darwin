@@ -40,9 +40,12 @@ flashing, no wipe, Android stays untouched.
 > fastboot to t+90s — SPIDxe/HSUartDxe/DisplayDxe also reference
 > the Clock protocol and the stub can hang the first consumer).
 > Probe **v33** installs the stub at KingMark6, dispatches
-> UsbConfigDxe right after it, skips CPRDxe, and adds orange
-> sub-checkpoints between KingMark5 and KingMark6, result
-> pending. Nothing in
+> UsbConfigDxe right after it and skips CPRDxe — and **USB
+> enumeration worked**: cyan 3 (host connected), yellow 10
+> (connected event), and `xnuloader` fastboot on the PC from
+> t+35s (photo + probe-log evidence). Probe **v34** keeps that
+> image and stages a kernel-only payload to xnuloader
+> (`oem run`, `cpus=1`, log capture), result pending. Nothing in
 > this repository is a finished iOS installer. Do not expect a Home
 > Screen yet.
 
@@ -171,7 +174,7 @@ that matter most in recent probes:
 blue blocks = EFI_USBFN_IO handle count, yellow blocks = Qcom USB
 device protocol handle count, white 1/0 = Qcom USB config
 protocol present, green 1/0 = Clock protocol present (cap 16).
-**Orange blocks (v33):** sub-checkpoints between KingMark5 and
+**Orange blocks (v33+):** sub-checkpoints between KingMark5 and
 KingMark6 (1 SPI/HSUart/PmicGlink, 2 UsbPwrCtrl/OplusSecurity/
 UsbfnDwc3, 3 AcpiTable/Buttons/Display/SimpleFb done).
 
@@ -198,7 +201,7 @@ CHANGELOG.md         Probe-by-probe summary
 CONTRIBUTING.md      Contribution + evidence rules
 REFS.md              Hardware / reference notes
 .github/             Issue & PR templates, CI checks
-probe-v33/           Current probe launcher script + README/changelog
+probe-v34/           Current probe launcher script + README/changelog
                      (scripts only; older probe folders are removed
                      at every update — history is in STATUS/CHANGELOG)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source

@@ -714,3 +714,32 @@ flashed, wiped or repartitioned.
   SHA256SUMS verified after extraction, compatibility check
   present, 240 s poll. Whether xnuloader fastboot appears on the
   PC is unknown; no flash/wipe.
+
+## Probe v33 result + v34 kernel payload (2026-12-18)
+- v33 photo (01:53, crop-checked): full stripes, early-DXE 5 white
+  blocks, bottom band green+3 (StartImage), loader stage 6 (USB
+  started), cyan USB sub-stage **3** (host connected), magenta
+  small blocks 15, yellow small blocks **10** (connected event),
+  red exception line(s). Middle diagnostic rows: yellow 1 (Qcom
+  USB device handle), white 1 (USB config protocol present),
+  green 1 (Clock protocol present); no blue EFI_USBFN_IO blocks
+  visible.
+- v33 probe-log: hash OK, product `canoe`, unlocked yes,
+  `Booting OKAY`; **xnuloader fastboot appeared on the PC at
+  t+35s and stayed to at least t+110s** (log ends there, poll
+  incomplete). USB enumeration is proven on device.
+- Comparison: breakthrough versus v31 (cyan 2, magenta 16 cap,
+  NoEvent only, no fastboot to t+120s). Moving the stub Clock
+  protocol to KingMark6 and dispatching UsbConfigDxe right after
+  it let the USB config chain dispatch and enumerate.
+- v34: same proven v33 UEFI/loader image; script now waits for
+  xnuloader (120 s), reads getvar product/result, saves the
+  loader log, stages a kernel-only XNUP payload (Darwin kernel
+  20,612,320 bytes, sha256
+  `ac5211cc8a091bbb3e54a917a75cb71a819fd44252b4f27650af124957504db7`,
+  cmdline `cpus=1 launchd_unsecure_cache=1 epoch=...`, usb=1;
+  no ramdisk/system image yet), runs `oem run`, and captures
+  `oem log`/`get_staged log.txt` every 15 s for 5 minutes.
+  Any failed step stops before `oem run`. RAM-only.
+- Whether the kernel starts on SM8850, what the log/screen show,
+  and whether userspace follows are unknown; no flash/wipe.
