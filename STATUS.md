@@ -410,3 +410,28 @@ flashed, wiped or repartitioned.
   SHA256SUMS verified after extraction, compatibility check
   present, 240 s poll. Whether xnuloader fastboot appears on the
   PC is unknown; no flash/wipe.
+
+## Probe v24 result + v25 USB-only connect fix (2026-12-18)
+- v24 photo (23:56, crop-checked): green band+3, early-DXE 5 white
+  blocks, loader stage 6, **no cyan USB sub-stage blocks** (v23 had
+  cyan 2), no magenta row, red exception line. Log: hash OK, canoe,
+  unlocked yes, Booting OKAY; no fastboot/adb to t+165s.
+- Diagnosis: v24 regressed. Connecting every controller (and
+  dispatching host-side UsbMassStorage/UsbMsd) likely started
+  drivers that claim the DWC3 or fault asynchronously right after
+  start_ex; exact faulting call unknown. Our package defect.
+- Owner explicitly consented (2026-12-18 00:03 Asia/Dhaka) to keep
+  building v25 from the same mu_aloha source tree.
+- v25: KingMark7 connects only EFI_USBFN_IO / Qcom USB device
+  protocol handles; UsbMassStorage/UsbMsd APRIORI dispatch removed;
+  loader paints cyan 1 before stage 6, magenta 1=USB protocol
+  found, 2=start_ex OK, then log2 handle_event returns. Loader
+  sha256 `600afbb415c35e8e64402567232bbfa1052f432dae43cee0178922babee7b891`,
+  UEFI build success, 137 images verified, img sha256
+  `ac6172d45f5d0d0b8e1e6d49b38feedfc46d752bf956bda885de787657b8017c`,
+  header v3.
+- Package v25 zip sha256
+  `286f596489cfa10b009dad941b15faccf8bfb7e6b7ef67bbd174817e11d5c04e`,
+  SHA256SUMS verified after extraction, compatibility check
+  present, 240 s poll. Whether xnuloader fastboot appears on the
+  PC is unknown; no flash/wipe.

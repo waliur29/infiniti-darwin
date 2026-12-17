@@ -10,9 +10,10 @@ flashing, no wipe, Android stays untouched.
 > HackiOS loader starts, parses its payload and starts USB
 > (probe v23, photo + log evidence: stage 6, cyan sub-stage 2),
 > but the PC does not see the xnuloader fastboot device yet and a
-> fault follows before host-connected. Probe **v24**
-> (connect-controllers fix) is built; its on-device result is
-> still pending. Nothing in
+> fault follows before host-connected. Probe v24 (connect every
+> controller) regressed on device (stage 6, cyan row gone, no
+> fastboot to t+165s); probe **v25** (connect only USB
+> function/device handles) is built, result pending. Nothing in
 > this repository is a finished iOS installer. Do not expect a Home
 > Screen yet.
 
