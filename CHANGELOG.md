@@ -1,5 +1,15 @@
 # Changelog
 
+## v24 probe (2026-12-17)
+- v23 result: green+3, loader stage 6, cyan USB sub-stage 2
+  (handle_event returned once), red exception line; no fastboot/adb
+  to t+60s. Host-connected (cyan 3) never appeared.
+- Suspected cause: driver-binding USB drivers (UsbfnDwc3Dxe) never
+  started because KingMark7 launches the loader before BDS
+  ConnectController. v24 connects all controllers before launch,
+  dispatches UsbMassStorage/UsbMsd, stalls between USB polls, adds
+  magenta handle_event count blocks. Result on device pending.
+
 ## v23 probe (2026-12-17)
 - v22 result: cyan+1, yellow+2, green+3; loader stage 6 (USB
   started) + red exception line at ~9 s; no fastboot/adb to t+115s.

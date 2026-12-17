@@ -8,9 +8,11 @@ flashing, no wipe, Android stays untouched.
 > **⚠️ Experimental — iOS does not boot yet.**
 > On real hardware, UEFI now runs, DXE drivers dispatch, and the
 > HackiOS loader starts, parses its payload and starts USB
-> (probe v22, video + log evidence), but the PC does not see the
-> xnuloader fastboot device yet. Probe **v23** (UsbInitDxe dispatch
-> fix) is built; its on-device result is still pending. Nothing in
+> (probe v23, photo + log evidence: stage 6, cyan sub-stage 2),
+> but the PC does not see the xnuloader fastboot device yet and a
+> fault follows before host-connected. Probe **v24**
+> (connect-controllers fix) is built; its on-device result is
+> still pending. Nothing in
 > this repository is a finished iOS installer. Do not expect a Home
 > Screen yet.
 

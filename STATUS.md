@@ -379,3 +379,34 @@ flashed, wiped or repartitioned.
   SHA256SUMS verified after extraction, compatibility check
   present, 240 s poll. Whether xnuloader fastboot appears on the
   PC is unknown; no flash/wipe.
+
+## Probe v23 result + v24 connect-controllers fix (2026-12-17)
+- v23 photo (23:42, crop-checked): green band+3 (StartImage),
+  early-DXE row 5 white blocks, loader stage row 6 white blocks
+  (USB started), cyan USB sub-stage 2 blocks (loop entered,
+  handle_event returned once), red exception line(s). Cyan 3
+  (host connected) never appeared.
+- v23 probe-log: hash OK, product canoe, unlocked yes, Booting
+  OKAY; no fastboot/adb on the PC to at least t+60s (log ends).
+- Diagnosis (code + markers, not yet proven on device):
+  UsbfnDwc3Dxe is a driver-binding driver; it starts only on
+  ConnectController, which BDS normally performs. KingMark7
+  launches the loader synchronously at the end of APRIORI, before
+  BDS connects anything, so the DWC3 function driver likely never
+  started and handle_event faulted before host-connected. Exact
+  faulting call unknown; ClockDxe still skipped (display
+  observability) remains a possible factor.
+- v24: KingMark7 connects every controller handle before launching
+  (white band+7 = connecting); UsbMassStorageDxe + UsbMsdDxe
+  dispatched in APRIORI (oneplus-salami order); loader stalls 1 ms
+  between USB polls; magenta row = log2 of handle_event returns.
+  Loader sha256
+  `e857711bb9d40a1787839876b839e295aa7feb357be1968905f43cf911e49795`,
+  UEFI build exit 0, 137 images verified, img sha256
+  `5e8f3319423cd887ff31a7b6a3ccbab1feda6d346551a5fee1df9ae7e9041c7a`,
+  header v3.
+- Package v24 zip sha256
+  `4b9c346ff1b96d308e1f56d7c7aa754817eed7d0a9ba941cff4d041fa43cb17b`,
+  SHA256SUMS verified after extraction, compatibility check
+  present, 240 s poll. Whether xnuloader fastboot appears on the
+  PC is unknown; no flash/wipe.
