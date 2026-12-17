@@ -864,3 +864,42 @@ flashed, wiped or repartitioned.
   compatibility check, RAM-only. Whether the GOP base
   differs from 0xfc800000 is unknown until the log
   arrives; no flash/wipe.
+
+## Probe v38 result + v39 loader GOP fallback fix (2026-12-18)
+- v38 probe-log: hash OK, product `canoe`, unlocked yes,
+  `Booting OKAY`; xnuloader at t+35s, script stopped before
+  `oem run` as designed (platform not infiniti).
+- v38 loader-log.txt: banner, `platform qemu-virt`, no payload,
+  USB started — and **no `display ... at ...` line at all**.
+  In loader.c that line prints only when a GOP protocol with a
+  mode/info/fb_base is found, so the GOP protocol itself is
+  missing at loader start: this UEFI launches the loader
+  synchronously from APRIORI (KingMark7), before BDS connects
+  controllers. It is not a framebuffer-base mismatch; the
+  splash framebuffer 0xfc800000, 1272x2772 is proven on screen
+  (DTB cont_splash_region, stripe markers since v5).
+- Comparison: v38 diagnostic did its job (kernel not run, no
+  wasted panic run) and pinpointed the cause. Our packaging
+  defect: profile selection depended on a GOP that this launch
+  path never provides.
+- v39: loader rebuilt (KING_DIAG build, reproducible — unmodified
+  rebuild matched the v38 loader hash exactly before the edit).
+  When no GOP is found, the loader now uses the splash
+  framebuffer, logs `display: no GOP; using splash framebuffer`
+  and `display 1272 x 2772 at fc800000`, and selects the board
+  whose fb-base matches (infiniti) instead of qemu-virt; the
+  kernel also gets the real video base in boot_args (was 0).
+  New loader.efi sha256
+  `7022b59105899e17551334465725fc56c9975fe2716fe695bddb53cbe9962488`,
+  embedded as KingLoader.efi in a rebuilt oneplus-plk110 UEFI
+  image (build exit 0, header v3, img sha256
+  `7298b8d3ebf8c3d4b68e9c4865d82acdee1ef9777f3df4927fcb9d4f137a15b3`;
+  embedded RAW section hash matches the new loader exactly).
+  Same kernel, same bootargs `cpus=6 bootcpu=0`. Script still
+  stops before `oem run` unless platform is infiniti.
+- Package `infiniti-ramboot-probe-v39-PRIVATE.zip` sha256
+  `2b477013c123bd0cc678600cb326217393ac737bb2179a443fd56079701bc0c5`,
+  9.4 MB, SHA256SUMS verified after extraction, compatibility
+  check (product/unlocked), RAM-only. Whether platform becomes
+  infiniti on device and the kernel boots past the PL011 panic
+  is unknown; no flash/wipe.

@@ -1,4 +1,28 @@
-# OnePlus 15 RAM boot probe v38 — PRIVATE
+# OnePlus 15 RAM boot probe v39 — PRIVATE
+
+## v39 next step: loader GOP fallback fix
+
+- v38 result (loader-log.txt + probe-log): xnuloader at t+35s,
+  script stopped before `oem run` as designed. The loader log
+  has **no `display ... at ...` line at all** and says
+  `platform qemu-virt`. So the GOP protocol itself is missing
+  when the loader starts — this UEFI launches it synchronously
+  from APRIORI, before BDS connects controllers — it is not a
+  framebuffer-base mismatch. The splash framebuffer is proven
+  on screen at 0xfc800000, 1272x2772 (DTB cont_splash_region,
+  stripe markers since v5).
+- v39 loader fix: when no GOP is found, the loader uses that
+  splash framebuffer, logs `display: no GOP; using splash
+  framebuffer` + `display 1272 x 2772 at fc800000`, and selects
+  the board whose fb-base matches (infiniti) instead of
+  qemu-virt. The kernel also gets the real video base in
+  boot_args (previously 0). Rebuilt loader.efi embedded in a
+  rebuilt UEFI image (header v3); embed verified by hash.
+- Same kernel, same bootargs `cpus=6 bootcpu=0`. The script
+  still stops before `oem run` unless platform is infiniti.
+  Whether the kernel then boots past the PL011 panic is
+  unknown; result pending.
+- RAM-only, compatibility check first, nothing flashed/wiped.
 
 ## v38 next step: platform diagnostic (short)
 

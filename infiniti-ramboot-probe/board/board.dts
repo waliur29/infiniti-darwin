@@ -11,6 +11,15 @@
 	// (Documentation/porting.md goes through them in the order to try).
 	features = <>;
 
+	// The loader tells this board from the framebuffer base:
+	// cont_splash_region in the Android device tree (1272x2772).
+	// This UEFI launches the loader before BDS connects controllers,
+	// so no GOP protocol exists yet (v38 loader-log: no display line,
+	// qemu-virt fallback); the loader then uses this splash base.
+	loader {
+		fb-base = <0xfc800000>;
+	};
+
 	// The panel: qcom,mdss_dsi_panel_AD296_P_3_A0020_dsc_cmd (bootargs msm_drm.dsi_display0, BOE, 1272x2772)
 	backlight {
 		type = "soft"; // dcs needs SM8850 clock offsets, unknown yet
@@ -31,16 +40,6 @@
 	// The microphones' codec, for the feature "mic-wcd938x": its reset pin is from the tree.
 	// Touch: Synaptics S3910 on spi@1a80000, irq GPIO158, reset GPIO159 (DTB).
 	// Driver feature not yet available/verified; wiring recorded for later.
-
-	loader {
-		fb-base = <0xFC800000>; // cont_splash_region reg in extracted DTB, size 0x2b00000; loader print যাচাই বাকি
-	};
-
-	uefi {
-		fd-base = <0xFF300000>; // mu_aloha sm8850 config / Kaanapali.fdf
-		fd-size = <0x400000>;
-		header-version = <3>;
-	};
 
 	mic {
 		codec-reset = <161>;

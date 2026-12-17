@@ -1,5 +1,20 @@
 # Changelog
 
+## v39 probe (2026-12-18)
+- v38 result: xnuloader t+35s, script stopped before
+  `oem run`. loader-log.txt has no display line and says
+  `platform qemu-virt` — the GOP protocol is missing at
+  loader start (APRIORI launch before BDS connect), not a
+  framebuffer-base mismatch. Splash framebuffer
+  0xfc800000 (1272x2772) is proven on screen.
+- v39: loader rebuilt — no GOP means use the splash
+  framebuffer and select the infiniti profile; UEFI image
+  rebuilt with the new loader embedded (hash-verified,
+  header v3). Same kernel/bootargs (`cpus=6 bootcpu=0`);
+  script still stops before `oem run` unless platform is
+  infiniti. Result pending.
+
+
 ## v38 probe (2026-12-18)
 - v37 result: kernel entered on core 0 (`cpus=6
   bootcpu=0`), then early panic "Invalid kernel stack
@@ -14,7 +29,7 @@
 - v38: same image/kernel/bootargs; diagnostic script
   captures the loader log's display/platform lines and
   stops before `oem run` unless platform is infiniti.
-  Result pending.
+  Result: no display line, platform qemu-virt (see v39).
 
 
 ## v37 probe (2026-12-18)

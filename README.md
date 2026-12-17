@@ -25,10 +25,14 @@ flashing, no wipe, Android stays untouched.
 > **qemu-virt** profile's UART: the loader matches the GOP
 > framebuffer base against the board fb-base (infiniti
 > 0xfc800000), apparently got no match, and fell back to
-> qemu-virt (wrong GIC/UART/io window). Probe **v38** is a
-> short diagnostic that captures the loader log's
-> display/platform lines and stops before `oem run` unless
-> the platform is infiniti; on-device result pending. Full probe-by-probe history is in
+> qemu-virt (wrong GIC/UART/io window). Probe v38's
+> loader log proved why: **no display line at all** — the
+> GOP protocol itself is missing when the loader starts
+> (APRIORI launch before BDS connects controllers), not a
+> framebuffer-base mismatch. Probe **v39** rebuilds the
+> loader to use the proven splash framebuffer
+> (0xfc800000, 1272x2772) and select the infiniti profile
+> when no GOP is found; on-device result pending. Full probe-by-probe history is in
 > [`STATUS.md`](STATUS.md). Nothing in this repository is a
 > finished iOS installer. Do not expect a Home Screen yet.
 
@@ -94,18 +98,21 @@ in [`STATUS.md`](STATUS.md); summary in
   PSCI start failing ("PSCI error 2" on cores 7 and 5).
   Early panic remains — root cause identified as the
   loader's qemu-virt profile fallback (PL011 UART init at
-  0x09000000); v38 diagnostic built, result pending.
+  0x09000000) because no GOP protocol exists at loader
+  start (v38 loader log: no display line); v39 loader fix
+  built, result pending.
 
 ## What is still missing
 
 - ❌ XNU kernel boot past early panic, iOS userspace,
   SpringBoard/Home Screen.
-- ❌ Correct loader board-profile selection: GOP
-  framebuffer base apparently does not match infiniti
-  fb-base 0xfc800000, so the loader falls back to
+- ❌ Correct loader board-profile selection on device:
+  no GOP protocol exists at loader start (v38 loader log
+  has no display line), so the loader fell back to
   qemu-virt (wrong GIC/UART/io window) and the kernel
-  panics in PL011 UART init. Real GOP base being captured
-  by the v38 diagnostic.
+  panicked in PL011 UART init. v39 uses the proven splash
+  framebuffer 0xfc800000 to select infiniti instead;
+  on-device proof pending.
 - ❌ Prime-core (cpu@10000/10100) MPIDR mapping in the loader/
   board config — needs a loader/board rebuild with an explicit
   MPIDR list.
@@ -202,7 +209,7 @@ CHANGELOG.md         Probe-by-probe summary
 CONTRIBUTING.md      Contribution + evidence rules
 REFS.md              Hardware / reference notes
 .github/             Issue & PR templates, CI checks
-probe-v36/           Current probe launcher script + README/changelog
+probe-v39/           Current probe launcher script + README/changelog
                      (scripts only; older probe folders are removed
                      at every update — history is in STATUS/CHANGELOG)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source

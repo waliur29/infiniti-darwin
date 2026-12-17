@@ -1,19 +1,17 @@
-# OnePlus 15 (infiniti) RAM boot probe v38 - PRIVATE. Nothing flashed/wiped.
-# v37 (cpus=6 bootcpu=0): kernel entered on core 0, then the same
-# early panic as v34. Log analysis: the fault is the kernel's PL011
-# UART init writing UARTCR at phys 0x09000000 - the QEMU-virt
-# platform's UART. The loader picks its board profile by matching
-# the GOP framebuffer base against board fb-base (infiniti:
-# 0xfc800000); on this phone it apparently did not match, so the
-# loader fell back to the qemu-virt profile (wrong GIC/UART/io
-# window, serial=3 in the cmdline). Our board-config defect.
-# v38 is a short diagnostic: same proven image/kernel/bootargs,
-# but after xnuloader appears it reads the loader log, copies the
-# 'display ... at ...' and 'platform ...' lines into probe-log.txt,
-# and STOPS before oem run unless the platform is infiniti. That
-# gives the real GOP framebuffer base to fix the board profile.
-# If the platform is infiniti, it continues with the full kernel
-# run exactly like v37.
+# OnePlus 15 (infiniti) RAM boot probe v39 - PRIVATE. Nothing flashed/wiped.
+# v38 result (loader-log.txt + probe-log): xnuloader at t+35s,
+# loader log has NO 'display ... at ...' line at all and says
+# 'platform qemu-virt'. So the GOP protocol itself is missing when
+# the loader starts (this UEFI launches it from APRIORI before BDS
+# connects controllers) - it is not a framebuffer-base mismatch.
+# The splash framebuffer is proven on screen at 0xfc800000,
+# 1272x2772 (DTB cont_splash_region, stripe markers since v5).
+# v39 loader fix: when no GOP is found, the loader uses that
+# splash framebuffer and selects the board whose fb-base matches
+# (infiniti), instead of falling back to qemu-virt. Same kernel,
+# same bootargs cpus=6 bootcpu=0. The script still reads the
+# loader log first and stops before oem run unless the platform
+# is infiniti.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -33,8 +31,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v38 (RAM only, no flash, no wipe)"
-Log "v38: same proven v33 UEFI/loader image, same kernel, same bootargs cpus=6 bootcpu=0 as v37. v37 kernel entered then panicked in PL011 UART init at 0x09000000 (qemu-virt profile): the loader apparently fell back to qemu-virt because the GOP framebuffer base did not match infiniti fb-base 0xfc800000. This script reads the loader log first and stops before oem run unless platform is infiniti, so the real GOP base is captured in probe-log.txt."
+Log "OnePlus 15 RAM boot probe v39 (RAM only, no flash, no wipe)"
+Log "v39: loader fixed for missing GOP (v38 loader-log had no display line, platform qemu-virt). No GOP -> splash framebuffer 0xfc800000 1272x2772, infiniti profile. Same kernel, bootargs cpus=6 bootcpu=0. Script stops before oem run unless platform is infiniti."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {
@@ -100,7 +98,7 @@ $loaderLog = Join-Path $here "loader-log.txt"
 $platLine = ""
 if (Test-Path $loaderLog) {
   foreach ($line in (Get-Content $loaderLog -Encoding UTF8 -ErrorAction SilentlyContinue)) {
-    if ($line -match "display .* at |platform |unknown framebuffer") { Log "loader: $line" }
+    if ($line -match "display .* at |platform |unknown framebuffer|no GOP") { Log "loader: $line" }
     if ($line -match "platform\s+(infiniti|peridot|qemu-virt)\s*$") { $platLine = $Matches[1] }
   }
 }
