@@ -1,35 +1,356 @@
-# OnePlus 15 iOS RAM boot — অবস্থা
+# OnePlus 15 iOS RAM boot — status
 
-## Firmware যাচাই (2026-12-17)
-- ফাইল: `oneplus15-firmware-20261217-0903.rar`, 18 MB, SHA256 মিলেছে (মূল ফাইলগুলো OK; soc0-র path-এ Windows backslash থাকায় সেগুলো আলাদা যাচাই)
-- model=CPH2747 (global software), device=OP611FL1, build CPH2747_17.0.1.201(EX01), Android 17
-- Hardware ব্যবহারকারীর কথা অনুযায়ী PLK110 (China), global convert
-- SoC: soc_id 660, machine CANOE, family Snapdragon, revision 2.0 — SM8850 Snapdragon 8 Elite Gen 5 (canoe)
-- DTB model: "Qualcomm Technologies, Inc. Canoe MTP,infiniti", board-id 8
-- verifiedbootstate=orange → bootloader unlock প্রমাণিত (getprop-এর flash.locked=1 সম্ভবত stale)
-- Display panel (bootargs): AD296_P_3_A0020_dsc_cmd, BOE
-- Touch: Synaptics S3910 (synaptics-s3910:boe), SPI
-- GPU: Adreno 840 v2, chipid 0x44050a01, gen80200/gen80000/gen80900 firmware + zap আছে
-- GICv3: distributor 0x17000000, redistributor 0x17080000 size 2MB stride 256KB (Turbo 3-র মতোই কাঠামো)
-- firmware.tar: 194 ফাইল, ADSP/CDSP/GPU/WLAN firmware আছে
+Evidence rule: progress is claimed only from build logs, device
+logs, photos or video. Anything unproven is marked unknown.
+All probes are RAM-only (`fastboot boot`); nothing has been
+flashed, wiped or repartitioned.
 
-## Board package প্রস্তুতি
-- DTB extract হয়েছে `firmware/oneplus15-firmware-20261217-0903/fdt.dtb` (1.8MB)
-- পরের ধাপ: peridot board package-এর কাঠামোয় infiniti package — panel AD296, touch S3910, clocks, DSI, TLMM, SPMI, SMMU, Adreno 840, UFS (1d84000.ufshc), ৮ core
-- RAM boot: flash/wipe ছাড়া, private package আলাদা ফোল্ডারে
+## Firmware verification (2026-12-17)
+- Extract: `oneplus15-firmware-20261217-0903.rar`, 18 MB, SHA256 matched.
+- model=CPH2747 (global software), device=OP611FL1,
+  build CPH2747_17.0.1.201(EX01), Android 17.
+- Hardware is PLK110 (China) per the owner, converted to global software.
+- SoC: soc_id 660, machine CANOE, Snapdragon family, revision 2.0 —
+  SM8850 Snapdragon 8 Elite Gen 5 (canoe).
+- DTB model: "Qualcomm Technologies, Inc. Canoe MTP,infiniti", board-id 8.
+- verifiedbootstate=orange → bootloader unlocked (proven).
+- Display panel (bootargs): AD296_P_3_A0020_dsc_cmd, BOE, 1272×2772.
+- Touch: Synaptics S3910 (synaptics-s3910:boe), SPI.
+- GPU: Adreno 840 v2, chipid 0x44050a01, gen80200/gen80000/gen80900
+  firmware + zap present.
+- GICv3: distributor 0x17000000, redistributor 0x17080000, size 2 MB,
+  stride 256 KB.
+- firmware.tar: 194 files; ADSP/CDSP/GPU/WLAN firmware present.
+- Firmware stays private; never uploaded publicly.
 
-## সতর্কতা
-- Firmware private, public upload নয়
-- ছবি/ভিডিও upload বা flash/wipe-এর আগে অনুমতি লাগবে
+## Board package and first probe (2026-12-17)
+- `infiniti` board package created (panel AD296, GIC as above,
+  Adreno 840, UFS 1d84000, touch S3910 spi@1a80000 irq 158 reset 159);
+  board check passed, loader.efi built.
+- First consolidated private probe zip sha256
+  `ecea7b5866caf48ba96e9379308f3bbec480848c3ba7afe812d21f1a6fb39aa4`.
+- Blocker then: no canoe UEFI image / fb-base yet, so no
+  probe-loader.img; the script verified hashes and stopped by
+  itself, sending nothing to the phone.
 
-## Board package + probe (2026-12-17)
-- infiniti board package তৈরি (boards.py new --dts, panel AD296 ঠিক, GIC 0x17000000/0x17080000 size 2MB stride 256KB, Adreno 840, UFS 1d84000, touch S3910 spi@1a80000 irq158 reset159 নোট), boards.py check পাস, loader.efi build সফল।
-- Consolidated private probe: infiniti-ramboot-probe-PRIVATE.zip sha256 ecea7b5866caf48ba96e9379308f3bbec480848c3ba7afe812d21f1a6fb39aa4, আলাদা ফোল্ডার, SHA256SUMS যাচাই OK।
-- বাধা unknown: canoe UEFI image ও fb-base নেই, probe-loader.img তৈরি হয়নি, script hash যাচাই করে নিজে থামে, ফোনে কিছু পাঠায় না। Flash/wipe হয়নি।
+## UEFI target, framebuffer, profile (2026-12-17)
+- Project-Aloha `mu_aloha_platforms` has a `oneplus-plk110` target
+  (SM8850/KaanapaliPkg, 1272×2772, PLK110).
+- FD base 0xFF300000, size 0x400000, boot header v3.
+- Framebuffer candidate from the extracted DTB `cont_splash_region`:
+  0xFC800000, size 0x2B00000. Later proven on screen by stripe markers.
+- iPhone19,7 (iPhone 18 Pro Max) DeviceTree/IPSW identity is not
+  available here (only iPhone12,1 is known), so no fake identity is
+  used in any package.
 
-## UEFI / fb / profile (2026-12-17)
-- Project-Aloha mu_aloha_platforms-এ oneplus-plk110 target আছে (SM8850/KaanapaliPkg, 1272x2772, PLK110)।
-- FD base 0xFF300000, size 0x400000, boot header v3 (build_cfg/sm8850.json)।
-- Framebuffer candidate: extracted DTB cont_splash_region reg 0xFC800000 size 0x2b00000; board.dts loader fb-base-এ বসানো, ফোনে loader print দিয়ে যাচাই বাকি (unknown)।
-- UEFI build সম্পূর্ণ হয়নি: clone/submodule-এর content execution-risk check-এ আটকেছে, তাই build/run করা হয়নি — ব্যবহারকারীর অনুমতি লাগবে।
-- iPhone19,7 profile: iOS 27.2-এর iPhone19,7 DeviceTree/IPSW identity এখনো হাতে নেই (আছে iPhone12,1), তাই identity বসানো হয়নি; probe package-এ ভুয়া identity নেই।
+## UEFI build complete (2026-12-17)
+- With the owner's explicit approval, the flagged submodule code was
+  used for the build.
+- Project-Aloha oneplus-plk110 KaanapaliPkg RELEASE (NoSb) build
+  succeeded (exit 0, 6m38s); SM8850_EFI.fd 4.0 MB,
+  oneplus-plk110.img 2.2 MB, boot header v3.
+- Package zip sha256
+  `5d0afe7d870bade5dbd0bb7e178b0ef80e1883df94e21f49bd9ab69c3e3ffd24`,
+  SHA256SUMS verified after extraction.
+
+## Probe v2 result + v3 (2026-12-17)
+- v2 on device: hash OK, product canoe, unlocked yes, Booting OKAY,
+  but black screen.
+- Cause: the PLK110 config had DisplayDxe + DisplayCallerDxe
+  commented out (only SimpleFbDxe), so the panel never turned on.
+- v3 enabled DisplayDxe + DisplayCaller; rebuild OK, img 2322432 bytes.
+- Package `infiniti-ramboot-probe-v3-PRIVATE.zip` sha256
+  `6a0cea0d086726f79b934679dadf08b8ba08a8b4949a92be2780ccd982267c62`.
+
+## Probe v3 result + v4 diagnostic (2026-12-17)
+- v3 on device: hash OK, canoe, unlocked, Booting OKAY, still black.
+- FB address matches DTB cont_splash_region 0xFC800000/0x2B00000.
+- v4: DisplayCaller removed; new KingDiagDxe paints colour stripes
+  directly to the FB with white stage blocks on top (1 DXE,
+  2 display protocol, 3 power on, 4 off+on, 5 GOP), repaints every
+  5 s, warm-resets at ~45 s if DXE is reached. Script polls
+  fastboot/adb for 70 s.
+- Package v4 zip sha256
+  `5b69948f459d47ccc5b4c2b38e14fbf422ed500608e39e1e340ed9e1e196e82a`.
+
+## Probe v4 result + v5 stage diagnostic (2026-12-17)
+- v4 on device: hash OK, canoe, unlocked, Booting OKAY, black
+  screen, no fastboot/adb in 70 s (auto-reboot not proven).
+- v5 markers: BootShim=red, PrePi=green, DXE handoff=blue,
+  early DXE=stripes+5 blocks; watchdog ~90 s; script polls 130 s.
+- img sha256
+  `61fc6153827bde28c9fd54744fc67758a6e3f2d4030818701c840d5876834f48`,
+  header v3. Package v5 zip sha256
+  `f55dde9bc7c57096964176cf4578e58e242009b870afd19e144b52dd3c205217`.
+
+## Probe v5 result + v6 cumulative stripes (2026-12-17)
+- v5 on device: red screen (photo evidence — BootShim ran, FB
+  address correct), then black, no reboot. Hang at PrePi/DXE
+  handoff, exact stage unknown.
+- v6: cumulative 1 MB stripe chunks — 0 red BootShim, 1 orange FD
+  entry, 2 yellow MMU-off, 3 white stack, 4 green PrePi, 5 cyan
+  cache, 6 magenta MMU-on, 7 blue DXE handoff, 8 purple exception
+  vector; watchdog bark 30 / bite 40 s; script polls 75 s.
+- img sha256
+  `b113b62e508a0918b394b956e19ef9e07747f4bd0c6476361b631a30759d2393`.
+  Package v6 zip sha256
+  `b54a19d2ea848f802f88caa44e1e6edd8d58cbac3d7512bd96e260cc0e553098`.
+
+## Probe v6 result + v7 BootShim bisect (2026-12-17)
+- v6 on device: only the red chunk 0 stripe (photo), then black;
+  log hash OK, canoe, unlocked, Booting OKAY, no reboot/adb in 55 s.
+- Diagnosis: BootShim start proven; FD entry (orange chunk 1) never
+  appeared — hang inside BootShim (watchdog/copy/cache/jump), exact
+  place unknown. Watchdog bite reboot also did not happen.
+- v7 markers inside BootShim: chunk 1 orange=watchdog done,
+  2 yellow=copy done, 3 white=cache done, 4 magenta=jump; FD entry
+  moved to chunk 5 green, later stages 6–12.
+- img sha256
+  `d5982866581d45a7000905428800794106a0e407d5fd15a48fa2c9fc37aae4fb`.
+  Package v7 zip sha256
+  `f6e50bd04e1be191980720e4d5ae6c34d92d985409bcfd74bcd738b166bea3ef`.
+
+## Probe v7 result + v8 MMU-off jump (2026-12-17)
+- v7 on device: 5 stripes (red, orange, yellow, white, magenta),
+  then black; log OK, no reboot/adb in 75 s. BootShim
+  watchdog/copy/cache/jump proven; FD entry (green) never appeared.
+- Checks: FD first instruction 0x1401dc00 = b +0x77000, PrePi entry
+  code present at FD+0x77000, FD base 0xFF300000 right after the
+  splash region, inside DRAM bank 0xE25A0000–0xFF800000. Suspected
+  execute-never FD region / MMU state; exact cause then unknown.
+- v8: FD copy readback verify before the jump (chunk 5 green=OK,
+  purple=mismatch hang), then MMU/cache off + TLB invalidate at the
+  current EL before jumping; PrePi stripes shifted +1.
+- img sha256
+  `6c786fb0baf571b61f41898aadbbffc5c0c478e6d18f52f38c327de33c4121ac`.
+  Package v8 zip sha256
+  `ff1618be848e197ecbe4d7d5a7335bc823113e9087228ac0ef732753244aa334`.
+
+## Probe v8 result + v9 literal-pool fix (2026-12-17)
+- v8 on device: 6 stripes (red, orange, yellow, white, magenta,
+  green), then black; FD copy verify OK, FD entry cyan never came.
+- Root cause found: BootShim's literal pool landed after the
+  `_Payload` label, so `adr _Payload` pointed at the pool and the FD
+  copy was shifted by the pool size (64 bytes in v8); the FD entry
+  executed literal data. Same bug in v5–v8 (delta 8/16/48/64 bytes);
+  v3/v4 had delta 0. Copy-verify compared against itself, so it
+  never caught this. Our code defect.
+- v9: `.ltorg` flushes the pool before `_Payload` (adr offset ==
+  shim size 1168, verified), plus an identity L1 page table
+  (0xFF700000, 1 GB blocks, FD executable, low 2 GB device XN)
+  instead of MMU-off.
+- img sha256
+  `9477992da4926bbcbd50b3e23845674b6663aa8b9c67654d64928ff412531643`.
+  Package v9 zip sha256
+  `0779c7e1ed2760298c392426a5ef3e18570fa801c4c3e0ae58cbdaeccdf4fcad`.
+
+## Probe v9 result + v10 to DXE (2026-12-17)
+- v9 on device: 9 stripes, then reboot, black screen. Log OK.
+- Diagnosis: FD entry, PrePi MMU-off, stack and PrePi C proven.
+  Chunk 10 (cache step done) never appeared — hang/slowness in
+  CEntryPoint platform init / cache ops, exact place unknown.
+  Reboot was probably the 40 s watchdog bite.
+- v10: watchdog bark 110 / bite 120 s, PrePi paint delay cut,
+  chunk 10 orange = platform init done, KingDiag diagnostic reboot
+  removed so DXE dispatch can continue to DisplayDxe/BDS.
+- img sha256
+  `b43273474d7acd0a3b3c9c0cda0a6cce898ed32b6663d33a7e01ed463f6596c0`.
+  Package v10 zip sha256
+  `913a0d8562ba20e3318f0d4bf45d249bdf369b60eaa698a56b30c78fdfbf2fad`.
+
+## Probe v10 result + v11 DXE checkpoints (2026-12-17)
+- v10 on device: stripes grew to full screen + 5 white blocks on
+  top, then black screen, stopped. Early DXE proven; hang in a later
+  DXE driver or display/BDS turned the screen black — unknown.
+- v11: 7 KingMark checkpoint markers in APRIORI (1 core CPU/GIC/
+  timer, 2 clock, 3 SPMI/PMIC, 4 storage/variable, 5 BDS installed,
+  6 DisplayDxe+SimpleFb repaint, 7 dispatch end repaint + 1 s timer
+  band); white blocks in the bottom black band = checkpoint.
+- img sha256
+  `f33a25d7b971a4972cd32315ad1245e69e820e854bef3a52828fc5e3d97db2de`.
+  Package v11 zip sha256
+  `d86eec517e7d21c4138c223fcdf58be25c6b55447f0080feabf5696509c4ca08`.
+
+## Probe v11 result + v12 sub-checkpoints (2026-12-17)
+- v11 video: full stripes + 5 white blocks on top, only 1 white
+  block in the bottom band (checkpoint 1 done), black at ~22 s.
+  Log OK, no reboot/adb in 105 s.
+- Diagnosis: hang in the Qcom group between checkpoints 1–2
+  (RamPartition/Smem/DALSYS/HWIO/ChipInfo/PlatformInfo/HALIOMMU/
+  ULog/IPCC/CmdDb/PwrUtils/Npa/Rpmh/Mailbox/QcomScmi/Calibration/
+  Vcs/Clock), exact driver unknown.
+- v12: 8 KingSub markers in that group (cyan blocks: 1 ram/smem,
+  2 dalsys/hwio, 3 chip/platform, 4 iommu/ulog/ipcc, 5 cmddb/
+  pwrutils, 6 npa/rpmh, 7 mailbox/scmi, 8 calibration/vcs; then
+  checkpoint 2 = clock).
+- img sha256
+  `aba88fef658c70883930824f5b357009da460769e6a460710cbb9636b0186c51`.
+  Package v12 zip sha256
+  `d44d2db24074044b4cbb16cea0d109bc9131431473c849b02fb31bf8b7b47953`.
+
+## Probe v12 result + v13 ClockDxe skip (2026-12-17)
+- v12 video: 8 cyan blocks + 1 white block at the end, black at
+  ~28 s. Log OK, no reboot/adb in 75 s.
+- Diagnosis: Calibration/Vcs done (cyan 8); checkpoint 2 (clock
+  done) never appeared — hang in ClockDxe or ClockDxe turned off
+  the display clock; which one is unknown.
+- v13: ClockDxe APRIORI dispatch skipped (ABL left clocks running;
+  binary depex is TRUE so other drivers still run).
+- img sha256
+  `cd92b3ff4d059f4e5e3dc0c6749140f7e660e860576d16d1c19b9e69d19ef606`.
+  Package v13 zip sha256
+  `3ae17e69c4dcae7b3325a85c7fd3c45f519c42a458e57275f1879a50e589904f`.
+
+## Probe v13 result + v14 storage sub-checkpoints (2026-12-17)
+- v13 video: full stripes, 3 white blocks at the bottom, black at
+  ~24 s. Log OK, no reboot/adb in 50 s.
+- Diagnosis: checkpoint 3 (SPMI/PMIC done) proven — the ClockDxe
+  skip worked. Checkpoint 4 (storage/variable) never appeared —
+  hang in DiskIo/Partition/Sdcc/UFS/OplusStorage/Fat/Tz/RNG/
+  Variable group, exact driver unknown.
+- v14: 5 KingSubB magenta markers in that group (1 disk/partition/
+  fs, 2 Sdcc, 3 UFS, 4 OplusStorage/Fat, 5 Tz/RNG; then white 4 =
+  variable).
+- img sha256
+  `5d98de62a743c3a33ae7266f80ba32fd9ac431f6cc1877c740eaaa2deea85d52`.
+  Package v14 zip sha256
+  `7063a0192f5ad7df0ab79e15978650967e474a4a679355b8f3cecc1e356eb99f`.
+
+## Probe v14 result + v15 UFSDxe skip (2026-12-17)
+- v14 video: magenta 2, cyan 8, white 3 at the end, black at ~25 s.
+- Diagnosis: Sdcc done (magenta 2); magenta 3 never appeared —
+  hang in UFSDxe or UFSDxe turned off the display; unknown which.
+- v15: UFSDxe APRIORI dispatch skipped (UFS not needed for RAM boot yet).
+- img sha256
+  `d2fc0548d1bc08108ec2e2143fc91e3adb181ff5d9f535a4f248391ea4c0ea67`.
+  Package v15 zip sha256
+  `659603540893faf87da7329995686f1049ebef026ca45b4d4f9fa1b1ef80173b`.
+
+## Probe v15 result + v16 OplusStorageDxe skip (2026-12-17)
+- v15 video: magenta 3, cyan 8, white 3, black at ~24 s; log OK,
+  no reboot/adb in 65 s.
+- Diagnosis: magenta 3 passed (UFSDxe skip worked); magenta 4 never
+  appeared — hang in OplusStorageDxe or Fat, exact one unknown.
+  OplusStorage probably waits on the disabled UFS.
+- v16: OplusStorageDxe APRIORI dispatch skipped, Fat kept.
+- img sha256
+  `41dea8f496b5b2260672676b46b3d7b9be786126530f78691888781558fa1a08`.
+  Package v16 zip sha256
+  `2ede5bc3b1819df545adae84f69760020d39d67e65723c84164d3afb0fd03326`.
+
+## Probe v16 result + v17 sub-checkpoints C (2026-12-17)
+- v16 video: full stripes + 4 white blocks at the bottom, black at
+  ~27 s; log OK, no reboot/adb in 60 s.
+- Diagnosis: checkpoint 4 (storage/variable done) proven —
+  OplusStorageDxe skip worked. Checkpoint 5 (BDS) never appeared —
+  hang in the group between checkpoints 4–5, exact driver unknown.
+- v17: 5 KingSubC yellow markers in that group (1 DDR/Ocdt/S4Reset,
+  2 Phoenix/TLMMEx, 3 FvUtils/PIL/SPSS/GLink, 4 Watchdog/RTC/Print/
+  DevicePath/Capsule, 5 Hii/Font; then white 5 = BDS).
+- img sha256
+  `7925dc485c1d26a42437459961eddbea871bdd4aa5aeddf17404a97b93d8444c`.
+  Package v17 zip sha256
+  `c27a04a640aa95e8d77b1addaeb41bf46c65b6035c734a62d1082597b1c5a746`.
+
+## Probe v17 result + v18 DDRInfo/Ocdt/S4Reset skip (2026-12-17)
+- v17 video frames: full stripes, 5 white blocks on top (early DXE),
+  4 white blocks at the bottom (checkpoint 4), no yellow marker at
+  all, black at ~38 s; log OK, no reboot/adb in 65 s.
+- Diagnosis: hang in one of DDRInfo/Ocdt/OplusS4Reset right after
+  checkpoint 4; exact one unknown.
+- v18: APRIORI dispatch of those three drivers skipped.
+- img sha256
+  `860b2ffe7849dfe92699c3d24e5c2d100d802dff23fcefa25e1f908f43b2e5fa`.
+  Package v18 zip sha256
+  `d342831b3e23916c12b8a05932465e8da32c01db46c0cf6780b40d3f621e9935`.
+
+## Probe v18 result + v19 loader embed (2026-12-17)
+- v18 photo: full stripes, 7 white blocks at the bottom, stuck.
+  Log OK, no reboot/adb in 125 s.
+- Initial diagnosis: white 7 = DXE dispatch end, stuck in BDS with
+  no boot entry (corrected later, see v20).
+- v19: HackiOS loader.efi embedded in the FV as FREEFORM RAW;
+  KingMark7 launches it on ReadyToBoot with a 15 s fallback timer;
+  band cyan=launching, green=loader started, magenta=failed.
+- img sha256
+  `662f99673543fa722a21f42dae4d7a591dd883ed05540eb01cd8b1490486c4a7`.
+  Package v19 zip sha256
+  `bc6c2e776cb3559b933a3a5ecb350e5f444a17404ffbfe549ac64370fe8606a7`.
+
+## Probe v19 result + v20 synchronous launch (2026-12-17)
+- v19 video: full stripes at ~13.2 s, 5 white blocks left, 7 white
+  blocks in the right band; unchanged until 39.6 s; no cyan/green/
+  magenta band, no loader screen. Log OK, no fastboot/adb to t+110s.
+- Corrected diagnosis: white 7 = end of the APRIORI list, not the
+  end of all DXE dispatch. KingMark7 registered a ReadyToBoot event
+  + 15 s fallback timer (registration failure was silent), but if a
+  later non-APRIORI driver hangs or BDS never signals ReadyToBoot,
+  neither is serviced — exact cause unknown. v19's 1 s repaint timer
+  could also erase the result band (package defect).
+- v20: synchronous LaunchLoader from the Mark7 entry, repaint timer
+  removed, loader read via FV ReadSection(RAW); band cyan=FV search,
+  yellow=loader found/LoadImage, green=StartImage, magenta=failed/
+  loader returned. Launcher compatibility check stops if the
+  bootloader is locked.
+- img sha256
+  `20145ada4f5b26a627f5e6897b8f8618503d7ab79b94685d9d86171bf2f07c46`.
+  Package v20 zip sha256
+  `30fd3111505f3f0f317d9e93d2e37f7dbf098849d44924a047c44c97b024c697`.
+- Repo: fork-friendly README/CONTRIBUTING/templates/CI checks and
+  easy-use documentation added. Own-code license decision pending.
+
+## Probe v20 result + v21 loader platform fix (2026-12-17)
+- v20 video frames: stripes; cyan band ~4.7–10.3 s; magenta ~10.5 s;
+  full stripe repaint ~11 s (5 white top, 2 white bottom); green
+  band ~12–18.3 s; black from ~18.4 s. No loader text. No yellow in
+  sampled frames (brief yellow unknown). The cyan→magenta→repaint→
+  green→black sequence explanation is unknown.
+- v20 log: hash OK, canoe, unlocked, Booting OKAY; no fastboot/adb
+  to t+95s.
+- Root cause in code: the loader source board.dts had no
+  `loader { fb-base }`, so the infiniti platform was missing from
+  loader.efi (platforms.h had only peridot/qemu). Board detection by
+  GOP framebuffer failed; the watchdog was never armed either.
+- v21: `loader { fb-base = <0xfc800000>; }` in the source board,
+  loader rebuilt (infiniti platform verified, loader sha256
+  `c56749b694ac739d692dd85fad8600ae80302680ba4e9e0c64a86e9097dfd54d`);
+  launch bands held 3 s with white stage blocks (cyan+1, yellow+2,
+  green+3, magenta+4/+5); loader-internal top white blocks = last
+  stage (1 entry, 2 GOP/platform, 3 watchdog, 4 payload, 5 USB
+  start, 6 USB started, 7 USB unavailable, 8 kernel); console
+  clear disabled.
+- img sha256
+  `7fd0eed384d33bfdd8f72d1bca44c81884a932efc06226c5eae2cf38e8e731e1`.
+  Package v21 zip sha256
+  `bd10d06d0a195e430caae3d5aa4a1c0dbd5a451a65ddd9a8e63b1b406121af8d`.
+- GitHub push attempt: 403 Resource not accessible by integration;
+  remote main head unchanged
+  `2bfc0699d065ae4585ec2b5d24629ad20bf4b819`. No new commit.
+
+## Probe v21 result + v22 payload reservation fix (2026-12-17)
+- v21 photo (20:50): green band + 3 at the bottom (StartImage),
+  early-DXE 5 white blocks and loader stage 3 (exception hook +
+  watchdog) on top; stage 4 never appeared. Log OK, no fastboot/adb
+  to t+60s.
+- Diagnosis: after stage 3, parse_payload reads PAYLOAD_BASE
+  0xF0000000, but PlatformMemoryMapLib had no such region (gap
+  0xD7C00000–0xFC800000) — fault. The reference redwood memory map
+  has `XNU Payload 0xF0000000 0x04000000 Reserv WRITE_BACK_XN`.
+  Our package defect.
+- v22: that 64 MB reservation added; loader exception paints the
+  top row red (stage 9). Loader sha256
+  `30906d47c34df2ab9ad9a5b1fef24fb8aa8defe6ad1a22ac016fc9791398dd63`,
+  build exit 0, 137 images verified, img sha256
+  `17b27b3de5c7e670b2af73ae2b45bb3228154ee58c736a4beaeca807c94048a1`,
+  header v3.
+- Package v22 zip sha256
+  `99df33877bd145015dbb57ace3e10ffb104972b4552d82a2a10895b2784f7eb3`,
+  SHA256SUMS verified after extraction, compatibility check present,
+  240 s poll. Whether stage 4/5/6 and xnuloader fastboot appear is
+  unknown; no flash/wipe.
+- GitHub push of the 20 safe code/docs files: 403 Resource not
+  accessible by integration; remote main head unchanged
+  `2bfc0699d065ae4585ec2b5d24629ad20bf4b819`, no new commit.
+  Installation selection and read/write permission are proven by
+  screenshot; disconnect/reconnect of the Muse GitHub connection is
+  the remaining step.

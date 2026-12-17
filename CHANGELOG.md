@@ -1,0 +1,30 @@
+# Changelog
+
+## v22 probe (2026-12-17)
+- v21 result: green band+3 (StartImage), loader stage 3 (watchdog),
+  no stage 4; no fastboot/adb to t+60s.
+- Root cause: UEFI memory map had no XNU Payload region at
+  0xF0000000, so parse_payload faulted. v22 adds the 64MB
+  reservation (redwood reference) + red exception row marker.
+  Result on device pending.
+
+## v21 probe (2026-12-17)
+- v20 result: cyan band, magenta, repaint white2, green band, black
+  ~18.4s; no loader text, no yellow in sampled frames, no USB to t+95s.
+- Fix: loader source board.dts gains `loader { fb-base }`; the
+  infiniti platform was missing from loader.efi.
+- Launch bands held 3s with white stage blocks; loader-internal
+  stage markers. Result on device pending.
+
+## v20 probe (2026-12-17)
+- v19 result: stayed at white7 (APRIORI end); ReadyToBoot/15s timer
+  never visibly launched the loader (video + probe-log, t+110s no
+  fastboot/adb). v19's 1s repaint timer could erase the result band.
+- v20: synchronous loader launch from KingMark7 entry, result band
+  kept (cyan/yellow/green/magenta), FV ReadSection(RAW), launcher
+  compatibility check stops if bootloader is locked.
+- Repo: fork-friendly README/CONTRIBUTING/templates/CI check,
+  easy-use documentation. Result on device pending.
+
+## v19 probe (2026-12-17)
+- Embed HackiOS loader.efi in FV; launch at ReadyToBoot, 15s fallback.
