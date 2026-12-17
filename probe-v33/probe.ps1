@@ -1,4 +1,4 @@
-# OnePlus 15 (infiniti) RAM boot probe v32 - PRIVATE. Nothing flashed/wiped.
+# OnePlus 15 (infiniti) RAM boot probe v33 - PRIVATE. Nothing flashed/wiped.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -14,8 +14,8 @@ function Run-Fb($fb, $fbArgs) {
   return ($out | Out-String).Trim()
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v32 (RAM only, no flash, no wipe)"
-Log "v32: v31 photo showed green+3, loader stage 6, cyan 2, magenta 16 cap (NoEvent spin), no yellow event row, cyan 3 never appeared; probe-log saw no fastboot/adb to t+120s. Identical to v26/v30. Binary trace: UsbConfigDxe references the Clock protocol and installs the USB config protocol UsbInitDxe needs; stock ClockDxe hangs/gates display (v27/v28), so nothing installs Clock. v32 installs a stub no-op Clock protocol before the USB drivers; middle diagnostic rows: blue=EFI_USBFN_IO handles, yellow=Qcom USB device handles, white 1/0=USB config protocol present, green 1/0=Clock present. Watch for stage 6, cyan 3 / yellow 10 and xnuloader fastboot in the poll. Wait the full 240s poll. Video/photo + probe-log.txt."
+Log "OnePlus 15 RAM boot probe v33 (RAM only, no flash, no wipe)"
+Log "v33: v32 video showed bottom band white 5 (KingMark5) from ~8.5s to the end, loader never launched; probe-log saw no fastboot/adb to t+90s. Regressed vs v31. Stub Clock protocol moved to KingMark6, UsbConfigDxe dispatched after it, CPRDxe skipped, orange sub-checkpoints between KingMark5 and KingMark6 (1 SPI/HSUart/PmicGlink, 2 UsbPwrCtrl/OplusSecurity/UsbfnDwc3, 3 AcpiTable/Buttons/Display/SimpleFb). Middle diagnostic rows: blue=EFI_USBFN_IO handles, yellow=Qcom USB device handles, white 1/0=USB config protocol present, green 1/0=Clock present. Watch for white 6, stage 6, cyan 3 / yellow 10 and xnuloader fastboot in the poll. Wait the full 240s poll. Video/photo + probe-log.txt."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {
@@ -67,7 +67,7 @@ if ($script:LastFbExit -ne 0) {
   exit 1
 }
 Log "WATCH THE SCREEN NOW. Colour stripes accumulate; take a photo before any reboot. Count/name every stripe colour."
-Log "v32: wait full poll even if screen goes black. Video screen; note bottom band colour+blocks, top white/cyan/magenta/yellow block counts, and middle blue/yellow/white/green diagnostic row counts. Check PC fastboot devices after loader starts."
+Log "v33: wait full poll even if screen goes black. Video screen; note bottom band colour+blocks, orange sub-checkpoint count, top white/cyan/magenta/yellow block counts, and middle blue/yellow/white/green diagnostic row counts. Check PC fastboot devices after loader starts."
 Log "Polling USB/fastboot/adb for 240 seconds..."
 $adb = "C:\platform-tools\adb.exe"
 for ($t = 5; $t -le 240; $t += 5) {
