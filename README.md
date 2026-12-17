@@ -12,8 +12,12 @@ flashing, no wipe, Android stays untouched.
 > but the PC does not see the xnuloader fastboot device yet and a
 > fault follows before host-connected. Probe v24 (connect every
 > controller) regressed on device (stage 6, cyan row gone, no
-> fastboot to t+165s); probe **v25** (connect only USB
-> function/device handles) is built, result pending. Nothing in
+> fastboot to t+165s); probe v25 (connect only USB handles) showed
+> the event loop spinning >=128 NoEvents with no host-connected
+> (cyan 2, magenta 8 cap, red exception line, no fastboot to
+> t+80s); probe **v26** (host-side USB drivers no longer
+> dispatched, non-recursive connect, last-event marker row) is
+> built, result pending. Nothing in
 > this repository is a finished iOS installer. Do not expect a Home
 > Screen yet.
 
@@ -161,7 +165,10 @@ REFS.md              Hardware / reference notes
 probe-v20/           Launcher script + README/changelog (scripts only)
 probe-v21/           Same, v21
 probe-v22/           Same, v22
-probe-v23/           Same, v23 (current)
+probe-v23/           Same, v23
+probe-v24/           Same, v24
+probe-v25/           Same, v25
+probe-v26/           Same, v26 (current)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source
 infiniti-ramboot-probe/board/   Board DTS files
 windows-extract/     Firmware extract scripts (run on your own device)

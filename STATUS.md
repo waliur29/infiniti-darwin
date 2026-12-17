@@ -435,3 +435,31 @@ flashed, wiped or repartitioned.
   SHA256SUMS verified after extraction, compatibility check
   present, 240 s poll. Whether xnuloader fastboot appears on the
   PC is unknown; no flash/wipe.
+
+## Probe v25 result + v26 host-USB dispatch removal (2026-12-18)
+- v25 photo (00:12, crop-checked): green band+3, early-DXE 5 white
+  blocks, loader stage 6, cyan USB sub-stage 2, magenta row 8 (the
+  cap: handle_event returned at least 128 times), red exception
+  line. Cyan 3 (host connected) never appeared. Log: hash OK,
+  canoe, unlocked yes, Booting OKAY; no fastboot/adb to t+80s.
+- Compared with v23 (cyan 2, fault) and v24 (cyan row gone,
+  regressed): v25 advanced observability — the USB event loop spins
+  returning NoEvent, the host never connects, and a fault follows.
+  Exact faulting call unknown. Our package defect.
+- v26: host-side XhciPciEmulationDxe/XhciDxe/UsbBusDxe/
+  UsbMassStorageDxe APRIORI dispatch removed (dual-role DWC3 may be
+  claimed by the host stack); KingMark7 connects USB handles
+  non-recursively; loader yellow row = last real USB event
+  (10 connected, 11 disconnected, none = NoEvent only), Qcom USB
+  init event re-signalled every ~5 s while unconnected, magenta
+  count row small blocks capped at 16, diagnostic exception handler
+  no longer flushes the log partition. Loader sha256
+  `d137436ad12b90556e81e62fe3bcc6673a31c9622b0169f861709f1ffa5acc90`,
+  UEFI build success, img sha256
+  `3ef634674fdecdd9aae7290bbef737efe56d7ed0e643d01195c99266d806beaa`,
+  header v3.
+- Package v26 zip sha256
+  `48fecefc3069df15e838bb2f0e12d3d9dee2977f72bd9c51d537bc6ac4c5f93e`,
+  SHA256SUMS verified after extraction, compatibility check
+  present, 240 s poll. Whether xnuloader fastboot appears on the
+  PC is unknown; no flash/wipe.

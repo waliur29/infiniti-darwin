@@ -1,5 +1,16 @@
 # Changelog
 
+## v26 probe (2026-12-18)
+- v25 result: green+3, loader stage 6, cyan 2, magenta 8 (cap:
+  handle_event returned >=128 times), red exception line, no cyan 3
+  host-connected; no fastboot/adb to t+80s. The USB loop spins on
+  NoEvent; exact faulting call unknown.
+- v26 stops dispatching host-side Xhci/XhciPciEmulation/UsbBus/
+  UsbMassStorage (dual-role DWC3), connects USB handles
+  non-recursively, adds a yellow last-USB-event row, re-signals the
+  Qcom USB init event while unconnected, and skips the diagnostic
+  exception log flush. Result on device pending.
+
 ## v25 probe (2026-12-18)
 - v24 result: green+3, loader stage 6, no cyan USB sub-stage blocks
   (v23 had cyan 2), red exception line; no fastboot/adb to t+165s.
