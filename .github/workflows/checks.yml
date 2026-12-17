@@ -1,0 +1,18 @@
+name: checks
+on: [push, pull_request]
+jobs:
+  docs-and-scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No forbidden files
+        run: |
+          ! git ls-files | grep -Ei '\.(zip|img|efi|fd|bin|ipsw|rar)$|probe-log|firmware/' || exit 1
+      - name: PowerShell syntax (probe launcher)
+        shell: pwsh
+        run: |
+          $null = [System.Management.Automation.PSParser]::Tokenize((Get-Content -Raw probe-v20/probe.ps1), [ref]$null)
+          Write-Host "probe.ps1 parses OK"
+      # Full UEFI build needs the pinned Project-Aloha tree and the
+      # non-redistributed loader binary, so it runs locally for now;
+      # see README "Reproducible build".
