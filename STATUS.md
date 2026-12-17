@@ -1009,3 +1009,37 @@ flashed, wiped or repartitioned.
   `f5ba15b857a185be1692a673f9abc557b7e8b98d6f96ec187421541ce84801b0`;
   SHA256SUMS generated for all package files, img header v3,
   zip listing verified (24 entries).
+
+## Probe v42 result + v43 display/diagnostic bootargs (2026-12-18)
+- v42 photo: **Apple logo** on the OnePlus 15 screen, stuck there.
+- v42 probe-log: hash OK, canoe, unlocked yes, Booting OKAY;
+  xnuloader t+35s, platform infiniti, 9 system chunks staged,
+  CRC OK, payload staged, `oem run` OKAY; log capture grew
+  131163 -> 635512 bytes over 20 captures, xnuloader present
+  throughout. Auto-reboot: `reboot bootloader` output OKAY,
+  exit 0, devices after = [] — but the phone stayed on the
+  Apple logo (owner report + photo). The command was ACKed
+  and xnuloader disappeared, yet no reset to bootloader
+  happened while kernel/userspace was running; exact loader
+  reason unknown. Owner cancelled auto reboot.
+- v42 log.txt: all 7 processors running, init process 1,
+  launchd/backboardd/SpringBoard ran, backboardd created
+  828x1792 BGRA surfaces, MiniIOMobileFramebuffer opened;
+  **no swap/present/flip/vsync lines** (frame not presented,
+  same class as peridot fix10), passd crash-looped
+  (13 crashes, signal 5, FinanceKit/CoreData), no panic,
+  no Home Screen/lock screen UI.
+- Comparison: big advance over v41 (kernel halted, no
+  userspace) — userspace and SpringBoard proven, logo proven.
+- v43: same proven image/kernel/system chunks/hakios-small;
+  bootargs add peridot fix11 display/diagnostic set
+  (backlight=2 bl_backend=soft bl_level=1000 bl_trace=1
+  metal=0 gpu=0 gl=0 caenv double-buffering/backdrop/filter
+  swaplog=1 waitstack=1 waitstack=sb bigstack=1
+  sb_layers=45; identity/ufs peridot args not carried over),
+  log capture extended to 40x15s (10 minutes), **no auto
+  reboot** (owner instruction). Compatibility check
+  (product/unlocked), platform-infiniti guard, RAM-only.
+  Whether a frame is presented / lock screen appears is
+  unknown; no flash/wipe.
+- Package `infiniti-ramboot-probe-v43-PRIVATE.zip` (4684771191 bytes) sha256 `2ed7bf1b01901f4fc4c215b245712d172ffb5ead2ddfc194aee3cf3714afbed7`; SHA256SUMS for all package files, zip listing verified (20 entries).

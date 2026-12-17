@@ -5,7 +5,7 @@ Experimental RAM-only porting work to boot iOS on the OnePlus 15
 Gen 5 **SM8850 / canoe**) via UEFI and the HackiOS loader — no
 flashing, no wipe, Android stays untouched.
 
-> **⚠️ Experimental — iOS does not boot yet.**
+> **⚠️ Experimental — Apple logo reached, no Home Screen yet.**
 > On real hardware, UEFI runs, DXE drivers dispatch, the HackiOS
 > loader starts and **USB enumeration works**: probe v33 reached
 > cyan 3 (host connected) and yellow 10 (connected event), with
@@ -45,15 +45,24 @@ flashing, no wipe, Android stays untouched.
 > (md1): root mounted and `bsd_init` finished, but
 > stage0dsu could not mount `/dev/ufs_dsu` (no system
 > volume), launchd exited and the kernel halted. Probe
-> **v42** stages the full system image resident in
-> 9 chunks (root md0) plus hakios-small (md1) — the
-> peridot-proven RAM-boot route — and auto-reboots to
-> the bootloader after log capture; result pending. Full probe-by-probe history is in
+> **v42** staged the full system image resident in
+> 9 chunks (root md0) plus hakios-small (md1) — **proven**:
+> Apple logo on screen (photo), init/launchd/backboardd/
+> SpringBoard ran, backboardd created 828x1792 surfaces,
+> but no swap/present/flip/vsync lines and passd
+> crash-looped; the logo stayed. Its auto-reboot command
+> was ACKed by xnuloader yet the phone stayed on the
+> logo, so auto reboot was cancelled by the owner.
+> Probe **v43** adds the peridot fix11 display/diagnostic
+> bootargs (soft backlight, metal/gpu/gl off, CA
+> double-buffering, swaplog/waitstack/bigstack/sb_layers/
+> bl_trace), extends log capture to 10 minutes, and does
+> not auto-reboot; result pending. Full history is in
 > [`STATUS.md`](STATUS.md). Nothing in this repository is a
 > finished iOS installer. Do not expect a Home Screen yet.
 
 ![Status](https://img.shields.io/badge/status-experimental-orange)
-![iOS boot](https://img.shields.io/badge/iOS%20boot-not%20yet-red)
+![iOS boot](https://img.shields.io/badge/iOS%20boot-Apple%20logo-orange)
 ![RAM only](https://img.shields.io/badge/RAM--only-no%20flash-blue)
 ![Device](https://img.shields.io/badge/device-OnePlus%2015%20PLK110-green)
 
@@ -125,15 +134,20 @@ in [`STATUS.md`](STATUS.md); summary in
 - ✅ Root mount (v41): resident ramdisk root md0 mounted,
   `bsd_init` done, launchd load attempted; stage0dsu
   then failed to mount `/dev/ufs_dsu` (no system
-  volume) and the kernel halted. No userspace yet.
+  volume) and the kernel halted.
+- ✅ **Apple logo + userspace (v42)**: full system image
+  resident (9 chunks, md0) + hakios-small (md1);
+  init/launchd/backboardd/SpringBoard ran (log),
+  backboardd created 828x1792 surfaces, Apple logo on
+  screen (photo). No frame present lines yet.
 
 ## What is still missing
 
-- ❌ iOS userspace, SpringBoard/Home Screen: v41 mounted
-  root and attempted launchd, but without a system
-  volume stage0dsu stopped and the kernel halted. v42
-  stages the system image resident (9 chunks, md0) plus
-  hakios-small (md1); on-device proof pending.
+- ❌ Home Screen / lock screen UI: v42 reached the
+  Apple logo and SpringBoard, but no swap/present/
+  flip/vsync lines appeared (frame not presented) and
+  passd crash-looped (13 crashes). v43 adds fix11
+  display/diagnostic bootargs; proof pending.
 - ❌ iPhone 18 Pro Max (`iPhone19,7`) identity — no DeviceTree/IPSW
   identity for it is available here, so no fake identity is used.
   Current known profile work is based on `iPhone12,1`.
@@ -169,10 +183,18 @@ a tester, the flow is:
 3. Run `1-probe.cmd`. It verifies SHA256 hashes, checks product
    (`canoe`) and bootloader unlocked state, and only then RAM-boots.
    If anything mismatches, it stops and sends nothing.
-4. Keep USB connected for the whole run, record the screen
-   (photo/video), and send `probe-log.txt`, `loader-log.txt` and
-   `log.txt` with the result.
-5. Stuck screen? Hold Power to force-restart back to Android.
+4. Keep USB connected for the whole run (system upload +
+   10 minutes of log capture in v43), record the screen
+   (photo/video), and send `probe-log.txt`, `loader-log.txt`
+   and `log.txt` with the result. The script does not
+   auto-reboot at the end.
+5. Stuck screen (including a stuck Apple logo)? Hold Power
+   to force-restart back to Android. Nothing was flashed,
+   so Android and your data are untouched.
+6. Warnings: unlocked bootloader required; do not mix old
+   folders; do not rerun a failed probe before saving the
+   logs/photo; charge the phone first; private packages
+   (with firmware/system image) are never published.
 
 The future public installer will keep this shape: compatibility
 check first, one click, clear warnings, and an obvious way back to
@@ -227,7 +249,7 @@ CHANGELOG.md         Probe-by-probe summary
 CONTRIBUTING.md      Contribution + evidence rules
 REFS.md              Hardware / reference notes
 .github/             Issue & PR templates, CI checks
-probe-v42/           Current probe launcher script + README/changelog
+probe-v43/           Current probe launcher script + bootargs
                      (scripts only; older probe folders are removed
                      at every update — history is in STATUS/CHANGELOG)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source
@@ -297,6 +319,7 @@ git merge upstream/main   # or: git rebase upstream/main
 | Cyan blocks below stage row | USB sub-stages: 1 loop, 2 handle_event, 3 connected, 4 command |
 | PC shows `xnuloader` fastboot after stage 6 | USB enumeration works (proven v33) — payload staging is next |
 | Phone stuck on stripes | Hold Power to force-restart; Android returns, nothing was flashed |
+| Stuck Apple logo (v42) | Userspace/SpringBoard ran but no frame was presented; send logs + photo, force-restart with Power |
 
 ## What is NOT in this repository
 
@@ -329,7 +352,7 @@ redistribute private packages or proprietary files.
 
 ## Repository description & topics (for GitHub settings)
 
-- Description: `Experimental RAM-only iOS boot port for OnePlus 15 (PLK110, SM8850/canoe) via UEFI + HackiOS loader — no flash, no wipe. iOS not booting yet.`
+- Description: `Experimental RAM-only iOS boot port for OnePlus 15 (PLK110, SM8850/canoe) via UEFI + HackiOS loader — no flash, no wipe. Apple logo reached, no Home Screen yet.`
 - Topics: `oneplus-15`, `ios`, `ram-boot`, `uefi`, `hackios`,
   `xnu`, `snapdragon`, `sm8850`, `canoe`, `infiniti`, `fastboot`,
   `experimental`

@@ -1,5 +1,24 @@
 # Changelog
 
+## v43 probe (2026-12-18)
+- v42 result: **Apple logo proven** (photo). System image
+  resident (9 chunks, md0) + hakios-small (md1);
+  init/launchd/backboardd/SpringBoard ran, backboardd
+  created 828x1792 surfaces, but no swap/present/flip/
+  vsync lines (frame not presented), passd crash-looped
+  (13 crashes), logo stayed. Log grew to 635512 bytes.
+  Auto-reboot command was ACKed by xnuloader (OKAY,
+  device disappeared) but the phone stayed on the logo;
+  owner cancelled auto reboot.
+- v43 fix: peridot fix11 display/diagnostic bootargs
+  (backlight=2 bl_backend=soft bl_level=1000 bl_trace=1
+  metal=0 gpu=0 gl=0 CA double-buffering/backdrop/filter
+  swaplog=1 waitstack=1 waitstack=sb bigstack=1
+  sb_layers=45), log capture extended to 10 minutes,
+  no auto reboot. Same image/kernel/system chunks,
+  compatibility + platform-infiniti guards, RAM-only.
+  Result pending.
+
 ## v42 probe (2026-12-18)
 - v41 result: platform infiniti, xnuloader t+35s, resident
   dsuboot root md0 mounted (APFS volume "hakios"), `bsd_init`

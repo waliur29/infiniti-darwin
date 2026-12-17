@@ -1,14 +1,13 @@
-# OnePlus 15 (infiniti) RAM boot probe v42 - PRIVATE. Nothing flashed/wiped.
-# v41 result: platform infiniti, root md0 (dsuboot) mounted, bsd_init done,
-# load_init_program tried launchd, but stage0dsu could not mount
-# /dev/ufs_dsu (no darwin partition / no system volume), launchd exited
-# and the kernel shut down (CPU halted) ~5s later. No userspace.
-# v42 fix (proven peridot RAM-boot route): resident system image in
-# 9 chunks via oem ramdisk + append (root md0, CRC check), payload
-# kernel + hakios-small ramdisk (md1); stage0 mounts md1 at /hakios.
-# Script stops before oem run unless platform is infiniti, and after
-# log capture it auto-runs fastboot reboot bootloader if xnuloader is
-# still present, logging the result.
+# OnePlus 15 (infiniti) RAM boot probe v43 - PRIVATE. Nothing flashed/wiped.
+# v42 result: Apple logo; init/launchd/backboardd/SpringBoard ran,
+# 828x1792 surfaces created, no swap/present/flip/vsync lines,
+# passd crash-looped. Reboot command ACKed but phone stayed on logo;
+# owner cancelled auto reboot - v43 does not reboot at the end.
+# v43 fix: peridot fix11 display/diagnostic bootargs (soft backlight,
+# metal/gpu/gl off, CA double-buffering, swaplog/waitstack/bigstack/
+# sb_layers/bl_trace); log capture extended to 10 minutes.
+# Same proven image/kernel/system chunks. Stops before oem run
+# unless platform is infiniti.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -28,8 +27,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v42 (RAM only, no flash, no wipe)"
-Log "v42: v41 root mounted but stage0dsu could not mount /dev/ufs_dsu (no system volume), launchd exited, kernel halted. Fix: resident system image 9 chunks (root md0) + hakios-small md1, peridot-proven route. Stops before oem run unless platform infiniti; auto reboot bootloader after log capture."
+Log "OnePlus 15 RAM boot probe v43 (RAM only, no flash, no wipe)"
+Log "v43: v42 reached Apple logo + SpringBoard, no frame present lines. Fix: fix11 display/diagnostic bootargs + 10 min log capture. No auto reboot (owner cancelled). Stops before oem run unless platform infiniti."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {
@@ -162,26 +161,15 @@ if (-not (FbOk $out)) { Stop-Fail "kernel payload stage" }
 Log "Staged. oem run..."
 $out = Run-Fb $fb @("-s", "xnuloader", "oem", "run"); Log $out
 if (-not (FbOk $out)) { Stop-Fail "oem run" }
-Log "Kernel started (oem run OK). Capturing log every 15s for 5 minutes; watch/photo the screen."
-for ($i = 1; $i -le 20; $i++) {
+Log "Kernel started (oem run OK). Capturing log every 15s for 10 minutes; watch/photo the screen."
+for ($i = 1; $i -le 40; $i++) {
   Start-Sleep -Seconds 15
   Run-Fb $fb @("-s", "xnuloader", "oem", "log") | Out-Null
   & cmd.exe /c "`"$fb`" -s xnuloader get_staged `"$(Join-Path $here 'log.txt')`" 2>&1" | Out-Null
   $sz = if (Test-Path (Join-Path $here "log.txt")) { (Get-Item (Join-Path $here "log.txt")).Length } else { 0 }
   $d = Run-Fb $fb @("devices")
-  Log "log capture $i/20: log.txt $sz bytes; fastboot: [$d]"
+  Log "log capture $i/40: log.txt $sz bytes; fastboot: [$d]"
 }
-Log "Log capture done. Auto reboot to bootloader..."
-$d = Run-Fb $fb @("devices")
-Log "fastboot devices before reboot: [$d]"
-if ($d -match "xnuloader") {
-  $out = Run-Fb $fb @("-s", "xnuloader", "reboot", "bootloader"); Log "reboot bootloader output: $out"
-  Log "reboot bootloader exit code: $script:LastFbExit"
-  Start-Sleep -Seconds 10
-  $d2 = Run-Fb $fb @("devices")
-  Log "fastboot devices after reboot: [$d2]"
-} else {
-  Log "xnuloader not present - auto reboot skipped. Hold Power to force restart back to Android."
-}
+Log "Log capture done. No auto reboot (owner cancelled)."
 Log "Done. Send probe-log.txt + loader-log.txt + log.txt + screen photo/video."
 Log "Recovery: hold Power to force restart back to Android. Do not rerun if it failed. Nothing was flashed."

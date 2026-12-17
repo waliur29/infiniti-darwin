@@ -11,7 +11,7 @@ jobs:
       - name: PowerShell syntax (probe launcher)
         shell: pwsh
         run: |
-          $null = [System.Management.Automation.PSParser]::Tokenize((Get-Content -Raw probe-v20/probe.ps1), [ref]$null)
+          $null = [System.Management.Automation.PSParser]::Tokenize((Get-Content -Raw probe-v43/probe.ps1), [ref]$null)
           Write-Host "probe.ps1 parses OK"
       # Full UEFI build needs the pinned Project-Aloha tree and the
       # non-redistributed loader binary, so it runs locally for now;
