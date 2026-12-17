@@ -463,3 +463,36 @@ flashed, wiped or repartitioned.
   SHA256SUMS verified after extraction, compatibility check
   present, 240 s poll. Whether xnuloader fastboot appears on the
   PC is unknown; no flash/wipe.
+
+## Probe v26 result + v27 ClockDxe dispatch restored (2026-12-18)
+- v26 photos (00:21, crop-checked, two photos): green band+3,
+  early-DXE 5 white blocks, loader stage 6, cyan USB sub-stage 2,
+  magenta small blocks 14 then 16 (the cap: handle_event returned
+  at least 32768 times), no yellow event row (NoEvent only), red
+  exception line. Cyan 3 (host connected) never appeared.
+  Log: hash OK, canoe, unlocked yes, Booting OKAY; no
+  fastboot/adb for the full 240 s poll.
+- Same place as v25: removing host-side USB dispatch changed
+  nothing. Code trace: loader start_ex returns OK and the loop
+  spins, but no enumeration; KingMark7 launches synchronously at
+  APRIORI end, so non-APRIORI drivers (incl. ClockDxe, in the FV
+  only) never dispatch. ClockDxe has been skipped since v13
+  (v12 black screen ~28 s, checkpoint 2 unseen; hang vs display
+  clock gating never separated), so no clock protocol exists when
+  the USB drivers / start_ex run and the DWC3/PHY likely never
+  gets clocks/power. The oneplus-salami reference dispatches
+  (patched) ClockDxe in the stock position; no patched ClockDxe
+  exists for PLK110. Exact faulting call still unknown.
+- v27: ClockDxe APRIORI dispatch restored in the stock position;
+  loader unchanged (sha256
+  `d137436ad12b90556e81e62fe3bcc6673a31c9622b0169f861709f1ffa5acc90`);
+  UEFI build success, 137 images verified, img sha256
+  `22ae8a43cce681557a72aaba8398badd6e1026cdde2b3a71e7f357986689da5f`,
+  header v3. Screen may go black if display clocks are gated;
+  the script's 240 s PC poll is the evidence (xnuloader fastboot
+  appearing = enumeration works; watchdog reboot = ClockDxe hang).
+- Package v27 zip sha256
+  `1f4cc7d1ba0414f8f239181cc6ddde9d20bf6f23c279324576f25bbc999589da`,
+  SHA256SUMS verified after extraction, compatibility check
+  present, 240 s poll. Whether xnuloader fastboot appears on the
+  PC is unknown; no flash/wipe.

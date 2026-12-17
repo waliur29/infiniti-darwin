@@ -15,9 +15,11 @@ flashing, no wipe, Android stays untouched.
 > fastboot to t+165s); probe v25 (connect only USB handles) showed
 > the event loop spinning >=128 NoEvents with no host-connected
 > (cyan 2, magenta 8 cap, red exception line, no fastboot to
-> t+80s); probe **v26** (host-side USB drivers no longer
-> dispatched, non-recursive connect, last-event marker row) is
-> built, result pending. Nothing in
+> t+80s); probe v26 (host-side USB drivers no longer
+> dispatched) showed the same NoEvent spin (cyan 2, magenta 16 cap
+> = >=32768 returns, no yellow event row, red exception line);
+> probe **v27** restores ClockDxe dispatch (skipped since v13) so
+> the USB PHY/controller clocks can come up, result pending. Nothing in
 > this repository is a finished iOS installer. Do not expect a Home
 > Screen yet.
 
@@ -168,7 +170,8 @@ probe-v22/           Same, v22
 probe-v23/           Same, v23
 probe-v24/           Same, v24
 probe-v25/           Same, v25
-probe-v26/           Same, v26 (current)
+probe-v26/           Same, v26
+probe-v27/           Same, v27 (current)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source
 infiniti-ramboot-probe/board/   Board DTS files
 windows-extract/     Firmware extract scripts (run on your own device)

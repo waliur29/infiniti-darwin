@@ -1,5 +1,19 @@
 # Changelog
 
+## v27 probe (2026-12-18)
+- v26 result: green+3, loader stage 6, cyan 2, magenta 14 then 16
+  (cap: handle_event returned >=32768 times, all NoEvent), no
+  yellow event row, red exception line, no cyan 3 host-connected;
+  probe-log hash OK, canoe, unlocked yes, Booting OKAY, no
+  fastboot/adb for the full 240 s poll. Same place as v25; removing
+  host-side USB dispatch did not change the outcome. Exact
+  faulting call unknown.
+- v27 restores ClockDxe APRIORI dispatch in its stock position
+  (skipped since v13 after v12 black screen; hang vs display-clock
+  gating never separated) so the DWC3/PHY clocks can come up.
+  Screen may go black; the 240 s PC poll is the evidence.
+  Result on device pending.
+
 ## v26 probe (2026-12-18)
 - v25 result: green+3, loader stage 6, cyan 2, magenta 8 (cap:
   handle_event returned >=128 times), red exception line, no cyan 3
