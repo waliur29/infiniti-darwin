@@ -18,6 +18,11 @@
   no auto reboot. Same image/kernel/system chunks,
   compatibility + platform-infiniti guards, RAM-only.
   Result pending.
+- Small v43 patch for the existing v42 folder (owner
+  request, avoids re-downloading 4.68 GB): only
+  bootargs/probe.ps1/SHA256SUMS replace, apply script
+  hash-verifies all pre-existing files including the
+  9 system chunks and refuses on any mismatch.
 
 ## v42 probe (2026-12-18)
 - v41 result: platform infiniti, xnuloader t+35s, resident

@@ -1043,3 +1043,23 @@ flashed, wiped or repartitioned.
   Whether a frame is presented / lock screen appears is
   unknown; no flash/wipe.
 - Package `infiniti-ramboot-probe-v43-PRIVATE.zip` (4684771191 bytes) sha256 `2ed7bf1b01901f4fc4c215b245712d172ffb5ead2ddfc194aee3cf3714afbed7`; SHA256SUMS for all package files, zip listing verified (20 entries).
+
+- v43 small patch: owner asked not to re-download the
+  4.68 GB package when only script/bootargs changed.
+  `infiniti-ramboot-probe-v43-patch-PRIVATE.zip` (8928 bytes)
+  sha256 `50b413561d40a465e5829abb872307cb81a76cf74304245b0a2a8b3896e14e83`
+  contains only `0-apply-patch.cmd`, `apply-patch.ps1`,
+  Bengali instructions and `patch/{bootargs.txt,probe.ps1,
+  SHA256SUMS.txt}` (byte-identical to the full v43 files).
+  Extracted inside the v42 folder, the apply script
+  hash-verifies every pre-existing file the test depends on
+  (1-probe.cmd, board files, hakios-small, kernel,
+  loader.efi, probe-loader.img, system-0..8.chunk) plus
+  that bootargs/probe/SHA256SUMS are the v42 or v43
+  versions, refuses to replace anything on any mismatch,
+  then replaces only those three files, renames stale v42
+  README/CHANGELOG to `.v42-old`, and re-verifies the full
+  v43 SHA256SUMS. Verified locally: all 17 unchanged-file
+  hashes match the v42 folder, patch files match v43,
+  zip listing/extract checked (6 files). It cannot run
+  without the complete v42 folder. No auto reboot.

@@ -57,7 +57,14 @@ flashing, no wipe, Android stays untouched.
 > bootargs (soft backlight, metal/gpu/gl off, CA
 > double-buffering, swaplog/waitstack/bigstack/sb_layers/
 > bl_trace), extends log capture to 10 minutes, and does
-> not auto-reboot; result pending. Full history is in
+> not auto-reboot; result pending. Because the full v43
+> package is 4.68 GB and only `bootargs.txt`, `probe.ps1`
+> and `SHA256SUMS.txt` changed from v42 (system chunks,
+> image and kernel are byte-identical), a small private
+> v43 patch is also provided for the owner's existing v42
+> folder: its apply script hash-verifies every pre-existing
+> file (all 9 system chunks included) and refuses to
+> replace anything on any mismatch. Full history is in
 > [`STATUS.md`](STATUS.md). Nothing in this repository is a
 > finished iOS installer. Do not expect a Home Screen yet.
 
