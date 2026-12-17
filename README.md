@@ -53,18 +53,19 @@ flashing, no wipe, Android stays untouched.
 > crash-looped; the logo stayed. Its auto-reboot command
 > was ACKed by xnuloader yet the phone stayed on the
 > logo, so auto reboot was cancelled by the owner.
-> Probe **v43** adds the peridot fix11 display/diagnostic
-> bootargs (soft backlight, metal/gpu/gl off, CA
-> double-buffering, swaplog/waitstack/bigstack/sb_layers/
-> bl_trace), extends log capture to 10 minutes, and does
-> not auto-reboot; result pending. Because the full v43
-> package is 4.68 GB and only `bootargs.txt`, `probe.ps1`
-> and `SHA256SUMS.txt` changed from v42 (system chunks,
-> image and kernel are byte-identical), a small private
-> v43 patch is also provided for the owner's existing v42
-> folder: its apply script hash-verifies every pre-existing
-> file (all 9 system chunks included) and refuses to
-> replace anything on any mismatch. Full history is in
+> Probe **v43** added the peridot fix11 display/diagnostic
+> bootargs; on device the Apple logo returned dimmer
+> (soft backlight, auto brightness settled at 0.5),
+> swaplog armed but no swap/present calls followed and
+> the layers dump never fired. Probe **v44** is a small
+> private patch for the existing folder (system chunks,
+> image and kernel byte-identical; the apply script
+> hash-verifies every pre-existing file, all 9 system
+> chunks included, and refuses on any mismatch):
+> bootargs add `ca_vbl=1` and `CA_LOG_TRIPLE_BUFFERING`,
+> soft-backlight args removed so brightness returns to
+> the v42 level, log capture 5 minutes, no auto reboot;
+> result pending. Full history is in
 > [`STATUS.md`](STATUS.md). Nothing in this repository is a
 > finished iOS installer. Do not expect a Home Screen yet.
 
@@ -153,7 +154,7 @@ in [`STATUS.md`](STATUS.md); summary in
 - ❌ Home Screen / lock screen UI: v42 reached the
   Apple logo and SpringBoard, but no swap/present/
   flip/vsync lines appeared (frame not presented) and
-  passd crash-looped (13 crashes). v43 adds fix11
+  passd crash-looped (13 crashes). v43 added fix11 diagnostics (swap never called); v44 adds ca_vbl
   display/diagnostic bootargs; proof pending.
 - ❌ iPhone 18 Pro Max (`iPhone19,7`) identity — no DeviceTree/IPSW
   identity for it is available here, so no fake identity is used.
@@ -191,7 +192,7 @@ a tester, the flow is:
    (`canoe`) and bootloader unlocked state, and only then RAM-boots.
    If anything mismatches, it stops and sends nothing.
 4. Keep USB connected for the whole run (system upload +
-   10 minutes of log capture in v43), record the screen
+   5 minutes of log capture in v44), record the screen
    (photo/video), and send `probe-log.txt`, `loader-log.txt`
    and `log.txt` with the result. The script does not
    auto-reboot at the end.
@@ -256,7 +257,7 @@ CHANGELOG.md         Probe-by-probe summary
 CONTRIBUTING.md      Contribution + evidence rules
 REFS.md              Hardware / reference notes
 .github/             Issue & PR templates, CI checks
-probe-v43/           Current probe launcher script + bootargs
+probe-v44/           Current probe launcher script + bootargs
                      (scripts only; older probe folders are removed
                      at every update — history is in STATUS/CHANGELOG)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source

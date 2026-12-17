@@ -1,5 +1,20 @@
 # Changelog
 
+## v44 probe (2026-12-18)
+- v43 result: Apple logo again, dimmer than v42 (soft
+  backlight + auto brightness settled at 0.5). swaplog
+  armed in backboardd/SpringBoard but no swap/present/
+  flip/vsync calls; sb_layers dump scheduled but never
+  fired; SpringBoard main thread sampled busy throughout.
+  Sent probe-log ends at capture 28/40 with no completion
+  line (script had not finished the 10-minute capture).
+- v44 fix (small patch into the v43 folder, hash-verified
+  apply script, no auto reboot): bootargs add `ca_vbl=1`
+  and `caenv=CA_LOG_TRIPLE_BUFFERING=1`, drop the
+  soft-backlight args so brightness returns to the v42
+  level, log capture 20x15s (5 minutes) with a completion
+  line. Same image/kernel/system chunks. Result pending.
+
 ## v43 probe (2026-12-18)
 - v42 result: **Apple logo proven** (photo). System image
   resident (9 chunks, md0) + hakios-small (md1);

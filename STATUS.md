@@ -1063,3 +1063,46 @@ flashed, wiped or repartitioned.
   hashes match the v42 folder, patch files match v43,
   zip listing/extract checked (6 files). It cannot run
   without the complete v42 folder. No auto reboot.
+
+## Probe v43 result + v44 ca_vbl patch (2026-12-18)
+- v43 photo: Apple logo again, visibly dimmer than v42
+  (owner report).
+- v43 probe-log: hash OK, canoe, unlocked yes, Booting
+  OKAY; xnuloader t+35s, platform infiniti, 9 chunks + CRC
+  OK, payload staged, `oem run` OKAY. Log capture reached
+  28/40 (744256 bytes) in the sent probe-log and has no
+  completion line, so the script did not finish its
+  10-minute capture before the logs were sent (owner
+  counted 27 captures; the file shows 28 capture lines).
+  No script error is recorded; xnuloader was present at
+  every capture.
+- v43 log.txt: launchd/backboardd/SpringBoard ran;
+  swaplog armed in backboardd and SpringBoard (wrapper
+  addresses logged) but **no swap/present/flip/vsync
+  calls followed**; sb_layers dump was scheduled at
+  45 s/90 s on the main queue but no dump lines appear;
+  SpringBoard main thread was sampled busy in every
+  waitstack summary (same stack), backboardd surface
+  828x1792. Soft backlight took effect
+  (`backlight: board unknown, backend soft, level 1000`)
+  but auto brightness settled at 0.5 (slider shown 500),
+  matching the dimmer logo. No panic, no Home Screen.
+- Comparison: same place as v42 (Apple logo, frame not
+  presented); diagnostics now prove swap is never called
+  and the layers dump never fires.
+- v44 small patch (owner request, no 4.68 GB re-download):
+  bootargs add `ca_vbl=1` and
+  `caenv=CA_LOG_TRIPLE_BUFFERING=1` (CA frame clock, the
+  peridot fix8/fix9 args v43 omitted) and drop
+  `backlight=2 bl_backend=soft bl_level=1000` so panel
+  brightness returns to the v42 level; diagnostics kept.
+  Log capture shortened to 20x15s (5 minutes) with an
+  explicit `20/20 captures complete` line. Apply script
+  hash-verifies every pre-existing file including the
+  9 system chunks and refuses on any mismatch; no auto
+  reboot. Package
+  `infiniti-ramboot-probe-v44-patch-PRIVATE.zip`
+  (8178 bytes) sha256
+  `cdb005a684436aa4f8bc811ccf878e29286e99bbc18ec22499c1c867e4aa17b6`.
+  Whether ca_vbl makes CA present a frame is unknown;
+  no flash/wipe.
