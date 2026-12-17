@@ -1,4 +1,28 @@
-# OnePlus 15 RAM boot probe v35 — PRIVATE
+# OnePlus 15 RAM boot probe v36 — PRIVATE
+
+## v35 result (proven — core 7 never started, PSCI error)
+- Photo crop-checked: green+3, loader stage 6, cyan sub-stage
+  4, magenta 16 (cap), yellow 3 — same markers as v34.
+- probe-log: hash OK, canoe, unlocked yes, Booting OKAY;
+  xnuloader at t+35s, payload staged, `oem run` OKAY; log
+  capture identical (1119 bytes) all 20 times.
+- log.txt: kernel loaded, then "core 7 did not start: PSCI
+  error 2" (firmware answered -2). The kernel never ran;
+  no userspace. Regressed versus v34 (kernel entry + panic),
+  but diagnostic: DTB prime cores are cpu@10000/10100, so
+  core 7's MPIDR is 0x10100, while the loader's core-shift=8
+  mapping computes 0x700 — an invalid MPIDR, hence PSCI
+  INVALID_PARAMETERS. Our board-config defect.
+
+## v36 next step: bootargs only
+- Same proven v33 UEFI/loader image and same kernel binary
+  (hashes unchanged). No source build in this step.
+- Only change: bootargs `cpus=6 bootcpu=5` — core 5's MPIDR
+  0x500 is valid under the loader mapping, and the kernel
+  stays off the prime cluster it cannot address yet.
+  Whether the v34 stack-pointer panic clears on core 5 is
+  unknown; result pending. A loader/board fix for the prime
+  cores (explicit MPIDR list) is still needed later.
 
 ## v34 result (proven — kernel entry, early panic)
 - Photo crop-checked: green+3, loader stage 6, cyan sub-stage

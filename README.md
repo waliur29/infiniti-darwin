@@ -204,7 +204,7 @@ CHANGELOG.md         Probe-by-probe summary
 CONTRIBUTING.md      Contribution + evidence rules
 REFS.md              Hardware / reference notes
 .github/             Issue & PR templates, CI checks
-probe-v35/           Current probe launcher script + README/changelog
+probe-v36/           Current probe launcher script + README/changelog
                      (scripts only; older probe folders are removed
                      at every update — history is in STATUS/CHANGELOG)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source

@@ -1,5 +1,17 @@
 # Changelog
 
+## v36 probe (2026-12-18)
+- v35 result: payload staged, `oem run` OKAY, but core 7
+  never started — "PSCI error 2" (firmware answered -2);
+  kernel never ran, no userspace. Photo markers unchanged
+  (green+3, stage 6, cyan 4, magenta 16, yellow 3).
+- Cause: DTB prime cores are cpu@10000/10100 (MPIDR
+  0x10000/0x10100); the loader's core-shift=8 mapping
+  computes core 7 as 0x700, invalid — PSCI
+  INVALID_PARAMETERS. Our board-config defect.
+- v36: same image/kernel, bootargs only — `cpus=6
+  bootcpu=5` (core 5 MPIDR 0x500 valid). Result pending.
+
 ## v35 probe (2026-12-18)
 - v34 result: kernel payload staged, `oem run` OKAY, Darwin
   kernel entered, then early panic "Invalid kernel stack

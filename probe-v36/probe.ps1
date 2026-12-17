@@ -1,9 +1,12 @@
-# OnePlus 15 (infiniti) RAM boot probe v35 - PRIVATE. Nothing flashed/wiped.
+# OnePlus 15 (infiniti) RAM boot probe v36 - PRIVATE. Nothing flashed/wiped.
 # v33 proved USB enumeration: cyan 3 + yellow 10 on screen, xnuloader
 # fastboot on the PC from t+35s. v34 staged a kernel-only payload
 # (cpus=1): kernel entered, then early panic 'Invalid kernel stack
-# pointer'. v35 keeps the same image/kernel, only bootargs change to
-# cpus=8 bootcpu=7 (the proven peridot path), capturing the log.
+# pointer'. v35 (cpus=8 bootcpu=7): core 7 never started, PSCI
+# error 2 - the prime cores are cpu@10000/10100, so core 7's MPIDR
+# is 0x10100, not 0x700 as the loader's core-shift=8 mapping
+# assumes. v36 keeps the same image/kernel, only bootargs change
+# to cpus=6 bootcpu=5 (core 5 MPIDR 0x500 is valid), capturing log.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -23,8 +26,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v35 (RAM only, no flash, no wipe)"
-Log "v35: same proven v33 UEFI/loader image and same kernel as v34; only bootargs changed to cpus=8 bootcpu=7 (v34 cpus=1 panicked early). After xnuloader appears this script stages a kernel-only payload and runs it, then captures oem log for 5 minutes. No ramdisk/system image in this step."
+Log "OnePlus 15 RAM boot probe v36 (RAM only, no flash, no wipe)"
+Log "v36: same proven v33 UEFI/loader image and same kernel; only bootargs changed to cpus=6 bootcpu=5 (v34 cpus=1 panicked early; v35 bootcpu=7 failed PSCI start, prime-core MPIDR mismatch). After xnuloader appears this script stages a kernel-only payload and runs it, then captures oem log for 5 minutes. No ramdisk/system image in this step."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {

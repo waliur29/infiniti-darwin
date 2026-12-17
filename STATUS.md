@@ -768,3 +768,28 @@ flashed, wiped or repartitioned.
   `bdb1483b6542ff576804732a7f8d36c530aed5e2c612303e723868330075391a`,
   SHA256SUMS verified after extraction, compatibility check,
   RAM-only. Whether the panic clears is unknown; no flash/wipe.
+
+## Probe v35 result + v36 bootargs (2026-12-18)
+- v35 photo crop-checked: green+3, loader stage 6, cyan
+  sub-stage 4, magenta 16 (cap), yellow 3 — same markers
+  as v34.
+- v35 probe-log: hash OK, canoe, unlocked yes, Booting
+  OKAY; xnuloader at t+35s, payload staged, `oem run`
+  OKAY; log capture identical (1119 bytes) all 20 times.
+- v35 log.txt: kernel loaded, cmdline `cpus=8 bootcpu=7`,
+  then "core 7 did not start: PSCI error 2" (firmware
+  answered -2). The kernel never ran; no userspace.
+- Comparison: regressed versus v34 (kernel entry + early
+  panic), but diagnostic. Cause: DTB prime cores are
+  cpu@10000/10100, so core 7's MPIDR is 0x10100, while
+  soc.dtsi `core-shift = <8>` makes the loader compute
+  0x700 — invalid MPIDR, PSCI INVALID_PARAMETERS. Our
+  board-config defect. Fixing the prime-core mapping
+  needs a loader/board rebuild (explicit MPIDR list);
+  kernel source build remains blocked, so v36 stays at
+  bootargs level.
+- v36: same proven v33 image and same kernel binary; only
+  bootargs change to `cpus=6 bootcpu=5` (core 5 MPIDR
+  0x500 is valid under the loader mapping). Whether the
+  v34 stack-pointer panic clears on core 5 is unknown;
+  no flash/wipe.
