@@ -970,3 +970,42 @@ flashed, wiped or repartitioned.
   stage0/launchd starts on SM8850 is unknown). Script still stops
   before oem run unless platform is infiniti; any failed stage
   stops before oem run. RAM-only, compatibility check.
+
+## Probe v41 result + v42 system-image resident route (2026-12-18)
+- v41 probe-log: hash OK, canoe, unlocked yes, Booting OKAY;
+  xnuloader t+35s, platform infiniti, dsuboot resident (CRC),
+  payload 40.8 MB staged, `oem run` OKAY; log capture identical
+  (46524 bytes) all 20 times, xnuloader present throughout.
+  No photo/loader-log sent.
+- v41 log.txt: cores `10100 10000 500 400 300 200 100`, all
+  7 processors running, scheduler/IOKit, md0/md1 added,
+  BSD root md0 mounted (APFS volume "hakios", 255 files),
+  `bsd_init` done, `load_init_program` attempted
+  launchd.development then /sbin/launchd — but stage0dsu
+  cannot mount `/dev/ufs_dsu` on /flash (No such file or
+  directory), launchd exited, kernel shut down (syncing
+  disks, CPU halted) ~5.25s after launchd attempt.
+  **Root-mount panic cleared; no userspace/Home Screen.**
+- Cause: v41 staged dsuboot (stage0 for the darwin-partition
+  route) as root without any system volume. The proven
+  peridot RAM-boot route is resident system image (root md0)
+  + hakios-small payload ramdisk (md1); system /sbin/launchd
+  is stage0, mounts md1 at /hakios and runs /hakios/sbin/init.
+- v42: same proven v40/v41 image/kernel/bootargs; script
+  stages the fixed system image (4639444992 bytes, sha256
+  `5d58a5b8a1e65fa4d79f894f015f63b97a423ad88f2a36c165d2f6de3b55f917`,
+  chunk-concat hash verified) resident in 9x512MiB chunks via
+  `oem ramdisk` + `append` with CRC check, payload kernel +
+  hakios-small (md1). Compatibility check (product/unlocked),
+  platform-infiniti guard before `oem run`, any failed stage
+  stops before `oem run`. New: after log capture the script
+  auto-runs `fastboot reboot bootloader` if xnuloader is
+  present and logs output/exit/devices. RAM-only, no
+  flash/wipe. Whether stage0/init/launchd starts on SM8850
+  with this system image is unknown; resident-area size on
+  this phone is also unproven for a 4.64 GB image.
+- Package `infiniti-ramboot-probe-v42-PRIVATE.zip`
+  (4543567967 bytes) sha256
+  `f5ba15b857a185be1692a673f9abc557b7e8b98d6f96ec187421541ce84801b0`;
+  SHA256SUMS generated for all package files, img header v3,
+  zip listing verified (24 entries).

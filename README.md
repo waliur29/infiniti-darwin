@@ -40,9 +40,15 @@ flashing, no wipe, Android stays untouched.
 > MPIDRs (0x10000/0x10100) and booted `cpus=8 bootcpu=7` —
 > **proven**: prime core started, recount panic cleared,
 > all processors running, then panic `Failed to mount root
-> device` (no ramdisk staged). Probe **v41** adds a
+> device` (no ramdisk staged). Probe **v41** staged a
 > resident dsuboot ramdisk (root md0) plus a hakios ramdisk
-> (md1); result pending. Full probe-by-probe history is in
+> (md1): root mounted and `bsd_init` finished, but
+> stage0dsu could not mount `/dev/ufs_dsu` (no system
+> volume), launchd exited and the kernel halted. Probe
+> **v42** stages the full system image resident in
+> 9 chunks (root md0) plus hakios-small (md1) — the
+> peridot-proven RAM-boot route — and auto-reboots to
+> the bootloader after log capture; result pending. Full probe-by-probe history is in
 > [`STATUS.md`](STATUS.md). Nothing in this repository is a
 > finished iOS installer. Do not expect a Home Screen yet.
 
@@ -113,16 +119,21 @@ in [`STATUS.md`](STATUS.md); summary in
   framebuffer fix proven: platform infiniti, kernel
   scheduler/IOKit, cpu 1 online, then
   recount_track_cpu_kind panic (only small cores).
+- ✅ Prime-core boot (v40): explicit MPIDRs, `cpus=8
+  bootcpu=7`, all processors running, recount panic
+  cleared; then `Failed to mount root device`.
+- ✅ Root mount (v41): resident ramdisk root md0 mounted,
+  `bsd_init` done, launchd load attempted; stage0dsu
+  then failed to mount `/dev/ufs_dsu` (no system
+  volume) and the kernel halted. No userspace yet.
 
 ## What is still missing
 
-- ❌ XNU kernel boot past early panic, iOS userspace,
-  SpringBoard/Home Screen.
-- ❌ Kernel boot past recount_track_cpu_kind: v39 proved
-  platform infiniti + scheduler/IOKit, then panicked with
-  only the small cores. v40 adds explicit prime-core
-  MPIDRs (0x10000/0x10100) to the loader and boots
-  `cpus=8 bootcpu=7`; on-device proof pending.
+- ❌ iOS userspace, SpringBoard/Home Screen: v41 mounted
+  root and attempted launchd, but without a system
+  volume stage0dsu stopped and the kernel halted. v42
+  stages the system image resident (9 chunks, md0) plus
+  hakios-small (md1); on-device proof pending.
 - ❌ iPhone 18 Pro Max (`iPhone19,7`) identity — no DeviceTree/IPSW
   identity for it is available here, so no fake identity is used.
   Current known profile work is based on `iPhone12,1`.
@@ -216,7 +227,7 @@ CHANGELOG.md         Probe-by-probe summary
 CONTRIBUTING.md      Contribution + evidence rules
 REFS.md              Hardware / reference notes
 .github/             Issue & PR templates, CI checks
-probe-v41/           Current probe launcher script + README/changelog
+probe-v42/           Current probe launcher script + README/changelog
                      (scripts only; older probe folders are removed
                      at every update — history is in STATUS/CHANGELOG)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source

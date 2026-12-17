@@ -1,5 +1,23 @@
 # Changelog
 
+## v42 probe (2026-12-18)
+- v41 result: platform infiniti, xnuloader t+35s, resident
+  dsuboot root md0 mounted (APFS volume "hakios"), `bsd_init`
+  done, `load_init_program` attempted launchd — but stage0dsu
+  could not mount `/dev/ufs_dsu` on /flash (No such file or
+  directory: no darwin partition / system volume), launchd
+  exited and the kernel shut down (CPU halted) ~5s later.
+  Log capture identical (46524 bytes) all 20 times. No
+  userspace/Home Screen.
+- v42 fix: peridot-proven RAM-boot route — full system image
+  resident in 9 chunks via `oem ramdisk` + `append` (root
+  md0, CRC check), payload kernel + hakios-small ramdisk
+  (md1); stage0 mounts md1 at /hakios. Same image/kernel/
+  bootargs (`cpus=8 bootcpu=7`). Script still stops before
+  `oem run` unless platform is infiniti, and after log
+  capture auto-runs `fastboot reboot bootloader` if
+  xnuloader is present, logging the result. Result pending.
+
 ## v41 probe (2026-12-18)
 - v40 result: prime core 10100 started, PSCI CPU_ON cpu 1-6,
   "all 7 processors are running" — recount panic cleared.

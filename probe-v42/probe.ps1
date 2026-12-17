@@ -1,16 +1,14 @@
-# OnePlus 15 (infiniti) RAM boot probe v41 - PRIVATE. Nothing flashed/wiped.
-# v39 result (probe-log + log.txt + photo): platform infiniti proven
-# (display 1272x2772 at fc800000), kernel entered on core 0, PL011 panic
-# gone - scheduler/IOKit reached, cpu 1 online - then panic
-# [recount_track_cpu_kind] element modified after free. cpus=6 took only
-# the small cores (small-cores=0x3f); peridot proved this panic when the
-# kernel gets only the small kind, and cpus=8 bootcpu=7 (big core) clears it.
-# v40: loader rebuilt with explicit core MPIDRs (0,100..500,10000,10100
-# from the DTB cpu@ nodes; core-shift alone computed invalid 0x600/0x700
-# for the prime cores, PSCI error 2 in v35). UEFI image rebuilt with the
-# new loader embedded. Same kernel, bootargs cpus=8 bootcpu=7. The script
-# still reads the loader log first and stops before oem run unless the
-# platform is infiniti.
+# OnePlus 15 (infiniti) RAM boot probe v42 - PRIVATE. Nothing flashed/wiped.
+# v41 result: platform infiniti, root md0 (dsuboot) mounted, bsd_init done,
+# load_init_program tried launchd, but stage0dsu could not mount
+# /dev/ufs_dsu (no darwin partition / no system volume), launchd exited
+# and the kernel shut down (CPU halted) ~5s later. No userspace.
+# v42 fix (proven peridot RAM-boot route): resident system image in
+# 9 chunks via oem ramdisk + append (root md0, CRC check), payload
+# kernel + hakios-small ramdisk (md1); stage0 mounts md1 at /hakios.
+# Script stops before oem run unless platform is infiniti, and after
+# log capture it auto-runs fastboot reboot bootloader if xnuloader is
+# still present, logging the result.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -30,8 +28,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v41 (RAM only, no flash, no wipe)"
-Log "v41: v40 prime core started, recount panic cleared, all processors running, then Failed to mount root device (no ramdisk). Adds resident dsuboot md0 + hakios-small ramdisk md1. Script stops before oem run unless platform is infiniti."
+Log "OnePlus 15 RAM boot probe v42 (RAM only, no flash, no wipe)"
+Log "v42: v41 root mounted but stage0dsu could not mount /dev/ufs_dsu (no system volume), launchd exited, kernel halted. Fix: resident system image 9 chunks (root md0) + hakios-small md1, peridot-proven route. Stops before oem run unless platform infiniti; auto reboot bootloader after log capture."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {
@@ -108,17 +106,30 @@ if ($platLine -ne "infiniti") {
 }
 Log "Platform is infiniti - continuing with the kernel run."
 
-# Resident ramdisk: dsuboot.apfs becomes root md0 (loader adds rd=md0
-# when the payload has no root of its own; payload ramdisk = md1).
-$dsu = Join-Path $here "dsuboot.apfs"
-if (-not (Test-Path $dsu)) { Stop-Fail "dsuboot.apfs missing" }
-Log "oem ramdisk (resident dsuboot, $([math]::Round((Get-Item $dsu).Length/1MB,1)) MB)..."
+# Resident system image: 9 chunks become root md0 via oem ramdisk +
+# append (loader adds rd=md0; payload ramdisk hakios-small = md1,
+# stage0 mounts it at /hakios). Proven peridot RAM-boot route.
+$chunks = @(Get-ChildItem (Join-Path $here "system-*.chunk") | Sort-Object Name)
+if ($chunks.Count -ne 9) { Stop-Fail "system chunks missing: found $($chunks.Count) of 9" }
+$total = ($chunks | Measure-Object Length -Sum).Sum
+Log "system image: $($chunks.Count) chunks, $total bytes"
+if ($total -ne 4639444992) { Stop-Fail "system image size mismatch" }
 $out = Run-Fb $fb @("-s", "xnuloader", "oem", "ramdisk"); Log $out
 if (-not (FbOk $out)) { Stop-Fail "oem ramdisk" }
-$out = Run-Fb $fb @("-s", "xnuloader", "stage", $dsu); Log $out
-if (-not (FbOk $out)) { Stop-Fail "dsuboot stage" }
+$i = 0
+foreach ($c in $chunks) {
+  $i++
+  if ($i -gt 1) {
+    $out = Run-Fb $fb @("-s", "xnuloader", "oem", "ramdisk", "append"); Log $out
+    if (-not (FbOk $out)) { Stop-Fail "oem ramdisk append chunk $i" }
+  }
+  Log "staging system chunk $i/9 ($([math]::Round($c.Length/1MB,1)) MB): $($c.Name)"
+  $out = Run-Fb $fb @("-s", "xnuloader", "stage", $c.FullName); Log $out
+  if (-not (FbOk $out)) { Stop-Fail "system chunk $i stage" }
+}
+Log "system image resident. CRC check:"
 $out = Run-Fb $fb @("-s", "xnuloader", "oem", "ramdisk", "crc"); Log $out
-Log "dsuboot resident. Building kernel+ramdisk payload..."
+Log "Building kernel+ramdisk payload..."
 $args1 = ((Get-Content (Join-Path $here "bootargs.txt") -Raw) -replace "\s+", " ").Trim()
 $epoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 30
 $cmdline = "$args1 epoch=$epoch"
@@ -159,6 +170,18 @@ for ($i = 1; $i -le 20; $i++) {
   $sz = if (Test-Path (Join-Path $here "log.txt")) { (Get-Item (Join-Path $here "log.txt")).Length } else { 0 }
   $d = Run-Fb $fb @("devices")
   Log "log capture $i/20: log.txt $sz bytes; fastboot: [$d]"
+}
+Log "Log capture done. Auto reboot to bootloader..."
+$d = Run-Fb $fb @("devices")
+Log "fastboot devices before reboot: [$d]"
+if ($d -match "xnuloader") {
+  $out = Run-Fb $fb @("-s", "xnuloader", "reboot", "bootloader"); Log "reboot bootloader output: $out"
+  Log "reboot bootloader exit code: $script:LastFbExit"
+  Start-Sleep -Seconds 10
+  $d2 = Run-Fb $fb @("devices")
+  Log "fastboot devices after reboot: [$d2]"
+} else {
+  Log "xnuloader not present - auto reboot skipped. Hold Power to force restart back to Android."
 }
 Log "Done. Send probe-log.txt + loader-log.txt + log.txt + screen photo/video."
 Log "Recovery: hold Power to force restart back to Android. Do not rerun if it failed. Nothing was flashed."
