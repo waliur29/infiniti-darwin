@@ -351,7 +351,8 @@ flashed, wiped or repartitioned.
 - GitHub: the 20 safe English code/docs files were later pushed
   with a fine-grained PAT (description/topics set, read-back
   verified); the account was renamed to `waliur29`, so the repo is
-  now `waliur29/oneplus15-ios`.
+  now `waliur29/oneplus15-ios` (renamed to
+  `waliur29/infiniti-darwin` on 2026-12-18).
 
 ## Probe v22 result + v23 UsbInitDxe dispatch fix (2026-12-17)
 - v22 video (32.7 s, frame-checked): bottom band cyan+1 (~0-3 s),

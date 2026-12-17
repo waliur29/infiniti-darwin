@@ -1,5 +1,9 @@
 # Changelog
 
+## Repository renamed (2026-12-18)
+- Repository renamed from `waliur29/oneplus15-ios` to
+  `waliur29/infiniti-darwin`; old links redirect.
+
 ## v36 probe (2026-12-18)
 - v35 result: payload staged, `oem run` OKAY, but core 7
   never started — "PSCI error 2" (firmware answered -2);
