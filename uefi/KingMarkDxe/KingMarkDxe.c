@@ -68,6 +68,41 @@ STATIC VOID PaintStripes(VOID)
 #endif
 
 
+#if KING_MARK == 5
+/* v32: install a stub (no-op, always EFI_SUCCESS) Clock protocol
+   (241afae6-885f-4f6c-a7ea-c28eab79c3e5) at KingMark5, i.e. after
+   BdsDxe and before UsbPwrCtrlDxe/UsbfnDwc3Dxe/UsbConfigDxe.
+   Evidence: v31 photo+log identical to v26/v30 (green+3, loader
+   stage 6, cyan 2, magenta 16 cap, no yellow row, cyan 3 never,
+   no fastboot to t+120s) even though the allow-all Security arch
+   protocol was installed, so the Security depex was not (the only)
+   blocker. Binary trace: UsbConfigDxe.efi references the Clock
+   protocol GUID and installs the Qcom USB config protocol
+   (e722b03f, UsbInitDxe's only depex; UsbfnDwc3Dxe also references
+   e722b03f). Stock ClockDxe hangs or gates the display in both
+   APRIORI positions tried (v27/v28) and no patched ClockDxe exists
+   for PLK110, so nothing dispatched installs the Clock protocol.
+   If UsbConfigDxe's entry fails without it, e722b03f never appears
+   and UsbInitDxe never dispatches. ABL fastboot had USB enumerated
+   before this image booted, so DWC3 clocks/power are likely still
+   on; a no-op stub may be enough for the chain to proceed.
+   Slot 0 is the Revision field; every other slot is the same
+   no-op. Out-parameters are left untouched (known limitation). */
+STATIC EFI_STATUS EFIAPI KingClockNoop(VOID) { return EFI_SUCCESS; }
+STATIC UINT64 mKingClock[64];
+STATIC VOID KingInstallClockStub(VOID)
+{
+  UINTN i;
+  mKingClock[0] = 0x00010009; /* EFI_CLOCK_PROTOCOL_REVISION */
+  for (i = 1; i < 64; i++)
+    mKingClock[i] = (UINT64)(UINTN)KingClockNoop;
+  { static EFI_GUID ClockGuid = {0x241afae6,0x885f,0x4f6c,{0xa7,0xea,0xc2,0x8e,0xab,0x79,0xc3,0xe5}};
+    EFI_HANDLE Handle = NULL;
+    gBS->InstallProtocolInterface(&Handle, &ClockGuid,
+                                  EFI_NATIVE_INTERFACE, mKingClock); }
+}
+#endif
+
 #if KING_MARK >= 7
 STATIC BOOLEAN mLaunched;
 STATIC EFI_GUID mLoaderGuid = {0x4b494e47,0x4c44,0x5231,{0x8a,0x01,0x4b,0x49,0x4e,0x47,0x4c,0x44}};
@@ -117,6 +152,51 @@ STATIC VOID LaunchLoader(VOID){
 }
 #endif
 
+#if KING_MARK >= 7
+/* v32 diagnostic rows in the middle stripes (the loader paints only
+   the top rows and the bottom band is overwritten by green+3, so
+   these stay visible in the final photo):
+   y=1150 blue blocks   = handles bearing EFI_USBFN_IO (cap 16)
+   y=1300 yellow blocks = handles bearing the Qcom USB device
+                          protocol the loader uses (cap 16)
+   y=1450 white blocks  = 1 if the Qcom USB config protocol
+                          (e722b03f, installed by UsbConfigDxe,
+                          UsbInitDxe's depex) is present, else 0
+   y=1600 green blocks  = 1 if the Clock protocol (v32 stub) is
+                          present, else 0
+   The black strip itself proves the row was painted. */
+STATIC VOID PaintDiagRow(UINTN Y, UINT32 Color, UINTN Count)
+{
+  UINT32 *Fb = (UINT32 *)(UINTN)FB_BASE;
+  UINTN x, y, b;
+  if (Count > 16) Count = 16;
+  for (y = Y; y < Y + 110; y++)
+    for (x = 0; x < FB_WIDTH; x++)
+      Fb[y * FB_WIDTH + x] = 0xFF000000;
+  for (b = 0; b < Count; b++)
+    for (y = Y + 20; y < Y + 90; y++)
+      for (x = 20 + b * 75; x < 80 + b * 75 && x < FB_WIDTH; x++)
+        Fb[y * FB_WIDTH + x] = Color;
+  WriteBackInvalidateDataCacheRange(
+      (VOID *)(UINTN)(FB_BASE + Y * FB_WIDTH * sizeof(UINT32)),
+      110 * FB_WIDTH * sizeof(UINT32));
+}
+STATIC UINTN KingHandleCount(EFI_GUID *Guid)
+{
+  EFI_HANDLE *Hs = NULL; UINTN Count = 0;
+  if (EFI_ERROR(gBS->LocateHandleBuffer(ByProtocol, Guid, NULL,
+                                        &Count, &Hs)))
+    return 0;
+  gBS->FreePool(Hs);
+  return Count;
+}
+STATIC UINTN KingProtocolPresent(EFI_GUID *Guid)
+{
+  VOID *P = NULL;
+  return EFI_ERROR(gBS->LocateProtocol(Guid, NULL, &P)) ? 0 : 1;
+}
+#endif
+
 EFI_STATUS EFIAPI KingMarkInitialize(IN EFI_HANDLE ImageHandle,
                                      IN EFI_SYSTEM_TABLE *SystemTable)
 {
@@ -124,6 +204,9 @@ EFI_STATUS EFIAPI KingMarkInitialize(IN EFI_HANDLE ImageHandle,
   PaintStripes();
 #endif
   PaintBand();
+#if KING_MARK == 5
+  KingInstallClockStub();
+#endif
 #if KING_MARK >= 7
   /* APRIORI complete (Display/SimpleFb/USB/console already up):
      disarm watchdog and launch the loader right now, synchronously,
@@ -140,6 +223,15 @@ EFI_STATUS EFIAPI KingMarkInitialize(IN EFI_HANDLE ImageHandle,
      bearing the USB function/device protocols (EFI_USBFN_IO and
      the Qcom USB device protocol the loader uses).
      White band+7 = connecting USB handles. */
+  /* v32: diagnostic rows (see PaintDiagRow) before connecting. */
+  { static EFI_GUID UsbFnGuid2 = {0x32d2963a,0xfe5d,0x4f30,{0xb6,0x33,0x6e,0x5d,0xc5,0x58,0x03,0xcc}};
+    static EFI_GUID QcomUsbGuid2 = {0xd9d9ce48,0x44b8,0x4f49,{0x8e,0x3e,0x2a,0x3b,0x92,0x7d,0xc6,0xc1}};
+    static EFI_GUID UsbCfgGuid = {0xe722b03f,0xb250,0x42ce,{0x8e,0xbd,0x5b,0xd5,0x18,0x12,0xd0,0x37}};
+    static EFI_GUID ClockGuid2 = {0x241afae6,0x885f,0x4f6c,{0xa7,0xea,0xc2,0x8e,0xab,0x79,0xc3,0xe5}};
+    PaintDiagRow(1150, 0xFF0000FF, KingHandleCount(&UsbFnGuid2));
+    PaintDiagRow(1300, 0xFFFFFF00, KingHandleCount(&QcomUsbGuid2));
+    PaintDiagRow(1450, 0xFFFFFFFF, KingProtocolPresent(&UsbCfgGuid));
+    PaintDiagRow(1600, 0xFF00FF00, KingProtocolPresent(&ClockGuid2)); }
   /* v31: white+8 if the Security arch protocol KingDiag installs
      is present (UsbfnDwc3Dxe depex), white+7 if it is missing. */
   { static EFI_GUID SecGuid = {0xa46423e3,0x4617,0x49f1,{0xb9,0xff,0xd1,0xbf,0xa9,0x11,0x58,0x39}};

@@ -628,3 +628,50 @@ flashed, wiped or repartitioned.
 - Package v31 zip sha256 `b0495777418fedd40e95600dc85605abc07a7ea244556ca921fb1e58aee3f213`, SHA256SUMS verified after
   extraction, compatibility check present, 240 s poll. Whether
   xnuloader fastboot appears on the PC is unknown; no flash/wipe.
+
+## Probe v31 result + v32 stub Clock protocol (2026-12-18)
+- v31 photo (01:29, crop-checked): full stripes, early-DXE 5 white
+  blocks, bottom band green+3 (StartImage), loader stage 6 (USB
+  started), cyan USB sub-stage 2, magenta small blocks 16 (cap:
+  handle_event returned at least 32768 times), red exception
+  line(s), no yellow event row (NoEvent only). Cyan 3 (host
+  connected) never appeared. The transient white+7/white+8 band is
+  overwritten by green+3, so this photo alone does not prove the
+  Security arch protocol marker was seen.
+- v31 probe-log: hash OK, product `canoe`, unlocked yes,
+  `Booting OKAY`; no fastboot/adb on the PC to t+120s (log ends
+  there, poll incomplete). xnuloader fastboot did not appear.
+- Comparison: identical to v26/v30. Same place; the allow-all
+  Security arch protocol neither regressed nor fixed enumeration,
+  so that depex was not (the only) blocker.
+- Binary/depex trace: `UsbfnDwc3Dxe` depex = 15 protocols (arch
+  protocols + PlatformInfo + SMEM + Security); `UsbDeviceDxe`
+  depex = SMEM only; `UsbInitDxe` depex = Qcom USB config protocol
+  (`e722b03f`) only; `UsbConfigDxe` depex = ChipInfo + CmdDb +
+  SMEM + PlatformInfo + ACPI SDT. `UsbConfigDxe.efi` references
+  the Clock protocol GUID (`241afae6`) and `e722b03f`;
+  `UsbfnDwc3Dxe.efi` and `UsbInitDxe.efi` also reference
+  `e722b03f`. Stock ClockDxe hangs or gates the display in both
+  APRIORI positions tried (v27/v28) and no patched ClockDxe exists
+  for PLK110, so nothing dispatched installs the Clock protocol.
+  If UsbConfigDxe's entry fails without it, `e722b03f` never
+  appears and UsbInitDxe never dispatches — consistent with
+  stage 6 + NoEvent spin in v23-v31. Not yet proven on device.
+- v32: KingMark5 (after BdsDxe, before UsbPwrCtrlDxe/
+  UsbfnDwc3Dxe/UsbConfigDxe) installs a stub Clock protocol
+  (Revision + 63 no-op slots, all EFI_SUCCESS; out-parameters
+  untouched). ABL fastboot had USB enumerated before this image
+  booted, so DWC3 clocks/power are likely still on. KingMark7
+  paints persistent diagnostic rows in the middle stripes before
+  connecting: blue = EFI_USBFN_IO handle count, yellow = Qcom USB
+  device protocol handle count, white 1/0 = `e722b03f` present,
+  green 1/0 = Clock protocol present (cap 16). Loader unchanged
+  (sha256
+  `d137436ad12b90556e81e62fe3bcc6673a31c9622b0169f861709f1ffa5acc90`).
+- v32 build Success, 137 images verified, img sha256
+  `63692ed288dac209bdbb763b4f1422241a4f68ebefa420f03f396c98b5f6e1c8`, header v3.
+- Package v32 zip sha256
+  `5b87c30cef8f74160b268d47f124cb24a1a971e5845a8f28215102d932056e99`,
+  SHA256SUMS verified after extraction, compatibility check
+  present, 240 s poll. Whether xnuloader fastboot appears on the
+  PC is unknown; no flash/wipe.

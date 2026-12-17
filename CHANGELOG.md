@@ -1,5 +1,24 @@
 # Changelog
 
+## v32 probe (2026-12-18)
+- v31 result: photo crop-checked — green+3, loader stage 6,
+  cyan 2, magenta 16 cap (NoEvent spin), red exception line, no
+  yellow event row, cyan 3 never appeared; probe-log hash OK,
+  canoe, unlocked yes, Booting OKAY, no fastboot/adb to t+120s.
+  Identical to v26/v30: the allow-all Security arch protocol
+  neither regressed nor fixed enumeration.
+- Binary/depex trace: UsbConfigDxe references the Clock protocol
+  GUID and installs the Qcom USB config protocol (e722b03f,
+  UsbInitDxe's only depex; UsbfnDwc3Dxe also references it).
+  Stock ClockDxe hangs/gates the display (v27/v28) and no patched
+  ClockDxe exists for PLK110, so nothing installs the Clock
+  protocol; UsbConfigDxe/UsbInitDxe may never dispatch.
+- v32 installs a stub no-op Clock protocol at KingMark5 (before
+  the USB drivers) and KingMark7 paints diagnostic rows: blue =
+  EFI_USBFN_IO handles, yellow = Qcom USB device handles, white
+  1/0 = USB config protocol present, green 1/0 = Clock protocol
+  present. Result on device pending.
+
 ## v31 probe (2026-12-18)
 - v30 result: video (37.0 s) + photo frame-checked — green+3,
   loader stage 6, cyan 2, magenta 16 cap (NoEvent spin), red
