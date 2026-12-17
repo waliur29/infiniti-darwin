@@ -1,5 +1,24 @@
 # Changelog
 
+## v45 probe (2026-12-18)
+- v44 result: bright Apple logo again (owner report),
+  capture complete 20/20. `ca_vbl=1` took effect
+  (`hakios: ca_vbl=1` line) and swaplog armed in
+  backboardd/SpringBoard, but still no swap/present/
+  flip/vsync calls; sb_layers dump never fired;
+  SpringBoard/backboardd main threads idle in mach_msg
+  (same stack every summary). Kernel reported no
+  backlight (`backend none`), CoreBrightness left alone.
+  passd/bluetoothd crash-looped. No panic, no Home Screen.
+- v45 fix (small patch into the v44 folder, hash-verified
+  apply script, no auto reboot): bootargs combine
+  `ca_vbl=1` with soft backlight
+  (`backlight=2 bl_backend=soft bl_level=1000`) — the two
+  were never tested together (v43 backlight without
+  ca_vbl, v44 ca_vbl without backlight). Same
+  image/kernel/system chunks, 20x15s capture. Result
+  pending.
+
 ## v44 probe (2026-12-18)
 - v43 result: Apple logo again, dimmer than v42 (soft
   backlight + auto brightness settled at 0.5). swaplog

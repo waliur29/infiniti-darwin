@@ -1106,3 +1106,34 @@ flashed, wiped or repartitioned.
   `cdb005a684436aa4f8bc811ccf878e29286e99bbc18ec22499c1c867e4aa17b6`.
   Whether ca_vbl makes CA present a frame is unknown;
   no flash/wipe.
+
+## Probe v44 result + v45 combined patch (2026-12-18)
+- v44 on device: bright Apple logo stuck (owner report);
+  probe-log capture complete 20/20 (log 400754 bytes).
+  Note: the sent probe-log also contains interleaved
+  v43 capture lines 35-40/40, i.e. the old v43 script
+  window was still writing while v44 ran.
+- v44 log.txt: cmdline carries `ca_vbl=1` and hakios
+  confirms it took effect; swaplog armed in backboardd
+  and SpringBoard but **no swap/present/flip/vsync calls
+  followed**; sb_layers dump scheduled, never fired;
+  SpringBoard main thread same stack in every waitstack
+  summary (mach_msg idle per peridot symbolication),
+  backboardd surface 828x1792; kernel backlight
+  `backend none`, CoreBrightness left alone in both
+  backboardd and SpringBoard; passd/bluetoothd
+  crash-loop; no panic, no Home Screen/lock screen.
+- Comparison: same place as v42/v43 (Apple logo, frame
+  not presented); brightness back to v42 level.
+- v45 small patch (owner request, no big re-download):
+  bootargs combine `ca_vbl=1` with soft backlight
+  (`backlight=2 bl_backend=soft bl_level=1000`) — never
+  tested together before; diagnostics kept, 20x15s
+  capture, no auto reboot. Apply script hash-verifies
+  every pre-existing file including the 9 system chunks
+  and refuses on any mismatch. Package
+  `infiniti-ramboot-probe-v45-patch-PRIVATE.zip`
+  (8237 bytes) sha256
+  `0a3ad5974dd2b8116ae23882da8a237b840693453d8fda1a13cfda4102cfbf74`.
+  Whether the combination makes CA present a frame is
+  unknown; no flash/wipe.

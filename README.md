@@ -57,15 +57,15 @@ flashing, no wipe, Android stays untouched.
 > bootargs; on device the Apple logo returned dimmer
 > (soft backlight, auto brightness settled at 0.5),
 > swaplog armed but no swap/present calls followed and
-> the layers dump never fired. Probe **v44** is a small
-> private patch for the existing folder (system chunks,
-> image and kernel byte-identical; the apply script
-> hash-verifies every pre-existing file, all 9 system
-> chunks included, and refuses on any mismatch):
-> bootargs add `ca_vbl=1` and `CA_LOG_TRIPLE_BUFFERING`,
-> soft-backlight args removed so brightness returns to
-> the v42 level, log capture 5 minutes, no auto reboot;
-> result pending. Full history is in
+> the layers dump never fired. Probe **v44** added
+> `ca_vbl=1` (CA frame clock) as a small hash-verified
+> patch; on device the bright Apple logo returned and
+> capture finished 20/20, ca_vbl took effect, but still
+> no swap/present calls and no Home Screen. Probe **v45**
+> is another small hash-verified patch combining
+> `ca_vbl=1` with the soft-backlight args (never tested
+> together before), log capture 5 minutes, no auto
+> reboot; result pending. Full history is in
 > [`STATUS.md`](STATUS.md). Nothing in this repository is a
 > finished iOS installer. Do not expect a Home Screen yet.
 
@@ -154,8 +154,9 @@ in [`STATUS.md`](STATUS.md); summary in
 - ❌ Home Screen / lock screen UI: v42 reached the
   Apple logo and SpringBoard, but no swap/present/
   flip/vsync lines appeared (frame not presented) and
-  passd crash-looped (13 crashes). v43 added fix11 diagnostics (swap never called); v44 adds ca_vbl
-  display/diagnostic bootargs; proof pending.
+  passd crash-looped (13 crashes). v43 added fix11 diagnostics (swap never called); v44 ca_vbl
+  took effect but still no present; v45 combines ca_vbl with
+  soft backlight; proof pending.
 - ❌ iPhone 18 Pro Max (`iPhone19,7`) identity — no DeviceTree/IPSW
   identity for it is available here, so no fake identity is used.
   Current known profile work is based on `iPhone12,1`.
@@ -192,7 +193,7 @@ a tester, the flow is:
    (`canoe`) and bootloader unlocked state, and only then RAM-boots.
    If anything mismatches, it stops and sends nothing.
 4. Keep USB connected for the whole run (system upload +
-   5 minutes of log capture in v44), record the screen
+   5 minutes of log capture in v45), record the screen
    (photo/video), and send `probe-log.txt`, `loader-log.txt`
    and `log.txt` with the result. The script does not
    auto-reboot at the end.
@@ -257,7 +258,7 @@ CHANGELOG.md         Probe-by-probe summary
 CONTRIBUTING.md      Contribution + evidence rules
 REFS.md              Hardware / reference notes
 .github/             Issue & PR templates, CI checks
-probe-v44/           Current probe launcher script + bootargs
+probe-v45/           Current probe launcher script + bootargs
                      (scripts only; older probe folders are removed
                      at every update — history is in STATUS/CHANGELOG)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source
