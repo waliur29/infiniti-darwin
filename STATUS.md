@@ -517,3 +517,41 @@ flashed, wiped or repartitioned.
   Screen may go black after the full marker rows; the 240 s PC
   poll is the evidence. If ClockDxe still hangs, last visible
   markers are the white checkpoint rows, not the v27 cyan-8 stop.
+
+## Probe v28 result + v29 AcpiTable/SecurityStub dispatch (2026-12-18)
+- v28 video (17.7 s, frame-checked): full stripes, early-DXE 5
+  white blocks, cyan sub-stage 8 at ~6 s, bottom black band +
+  white 6 (KingMark6 checkpoint) from ~7 s, screen black from
+  ~13.5 s to the end. KingMark7 white+7 and loader launch bands
+  never appeared; the loader never launched.
+- v28 probe-log: hash OK, product `canoe`, unlocked yes,
+  `Booting OKAY`; no fastboot/adb on the PC to t+70s (log ends
+  there, poll incomplete). xnuloader fastboot did not appear.
+- Comparison: further than v27 (checkpoint 6 vs white 1, black
+  ~13.5 s vs ~3.5 s) but regressed versus v26 (green+3, loader
+  stage 6, cyan 2, magenta 16 cap, full 240 s poll). The only
+  APRIORI change from v26 was late ClockDxe dispatch, so stock
+  ClockDxe hangs or gates the display in both positions; which
+  one is unknown. Our package defect.
+- Depex trace: `UsbConfigDxe` depex = ChipInfo + CmdDb + SMEM +
+  PlatformInfo + ACPI SDT protocol (`eb97088e`); `AcpiTableDxe`
+  installs ACPI SDT but was only in the FV, never dispatched
+  (KingMark7 launches at APRIORI end). `UsbInitDxe` depex = Qcom
+  USB config protocol (installed by UsbConfigDxe). So both likely
+  never dispatched in v23-v28, explaining stage 6 + NoEvent spin
+  with no enumeration. `UsbfnDwc3Dxe` depex also includes the
+  Security arch protocol; `SecurityStubDxe` was commented out
+  (oneplus-salami dispatches it).
+- v29: ClockDxe dispatch skipped again; `AcpiTableDxe` APRIORI
+  dispatch added right before `UsbConfigDxe`; `SecurityStubDxe`
+  dispatch restored (salami order). Loader unchanged (sha256
+  `d137436ad12b90556e81e62fe3bcc6673a31c9622b0169f861709f1ffa5acc90`);
+  UEFI build Success, img sha256
+  `a5104843bbee56f7da1fcb250b842ecc28f5313656e5bd1d53138aa923f8d148`,
+  header v3. FV APRIORI order verified: SecurityStub < AcpiTable
+  < UsbConfig < UsbInit < KingMark7; ClockDxe not in APRIORI.
+- Package v29 zip sha256
+  `e94315f2d128105570c99816e884f29dff69a77d65e3a3449097f8ef6e4194a5`,
+  SHA256SUMS verified after extraction, compatibility check
+  present, 240 s poll. Whether xnuloader fastboot appears on the
+  PC is unknown; no flash/wipe.

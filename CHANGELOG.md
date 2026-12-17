@@ -1,5 +1,21 @@
 # Changelog
 
+## v29 probe (2026-12-18)
+- v28 result: video frame-checked — stripes, early-DXE 5 white
+  blocks, cyan 8 at ~6 s, bottom white 6 (KingMark6) from ~7 s,
+  black from ~13.5 s; KingMark7/loader band never appeared, loader
+  never launched. probe-log hash OK, canoe, unlocked yes,
+  Booting OKAY, no fastboot/adb to t+70s. Further than v27
+  (checkpoint 6 vs 1) but regressed versus v26 (loader stage 6);
+  late ClockDxe hangs or gates the display too, which one unknown.
+- v29 skips ClockDxe again and fixes a depex chain found by code
+  trace: UsbConfigDxe needs the ACPI SDT protocol, but
+  AcpiTableDxe was never dispatched, so UsbConfigDxe and
+  UsbInitDxe likely never dispatched in v23-v28. v29 dispatches
+  AcpiTableDxe before UsbConfigDxe and restores SecurityStubDxe
+  (Security arch protocol in UsbfnDwc3Dxe's depex, salami order).
+  Result on device pending.
+
 ## v28 probe (2026-12-18)
 - v27 result: video frame-checked — stripes, early-DXE 5 white
   blocks, cyan 8 (Calibration/Vcs done), white 1, black from

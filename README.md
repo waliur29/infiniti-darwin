@@ -20,8 +20,13 @@ flashing, no wipe, Android stays untouched.
 > = >=32768 returns, no yellow event row, red exception line);
 > probe v27 restored ClockDxe dispatch in its stock position and
 > stopped there (cyan 8, black ~3.5 s, loader never launched, no
-> fastboot to t+55s); probe **v28** dispatches ClockDxe at the end
-> of APRIORI, right before the loader launch, result pending. Nothing in
+> fastboot to t+55s); probe v28 dispatched ClockDxe at the end
+> of APRIORI and stopped at checkpoint 6 (black ~13.5 s, loader
+> never launched, no fastboot to t+70s); probe **v29** skips
+> ClockDxe again and dispatches AcpiTableDxe before UsbConfigDxe
+> (UsbConfigDxe's depex needs the ACPI SDT protocol, so
+> UsbConfigDxe/UsbInitDxe likely never dispatched before) plus
+> SecurityStubDxe, result pending. Nothing in
 > this repository is a finished iOS installer. Do not expect a Home
 > Screen yet.
 
@@ -174,7 +179,8 @@ probe-v24/           Same, v24
 probe-v25/           Same, v25
 probe-v26/           Same, v26
 probe-v27/           Same, v27
-probe-v28/           Same, v28 (current)
+probe-v28/           Same, v28
+probe-v29/           Same, v29 (current)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source
 infiniti-ramboot-probe/board/   Board DTS files
 windows-extract/     Firmware extract scripts (run on your own device)
