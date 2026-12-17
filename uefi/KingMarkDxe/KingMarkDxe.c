@@ -140,7 +140,12 @@ EFI_STATUS EFIAPI KingMarkInitialize(IN EFI_HANDLE ImageHandle,
      bearing the USB function/device protocols (EFI_USBFN_IO and
      the Qcom USB device protocol the loader uses).
      White band+7 = connecting USB handles. */
-  PaintStage(0xFFFFFFFF,7);
+  /* v31: white+8 if the Security arch protocol KingDiag installs
+     is present (UsbfnDwc3Dxe depex), white+7 if it is missing. */
+  { static EFI_GUID SecGuid = {0xa46423e3,0x4617,0x49f1,{0xb9,0xff,0xd1,0xbf,0xa9,0x11,0x58,0x39}};
+    VOID *Sec = NULL;
+    PaintStage(0xFFFFFFFF,
+               EFI_ERROR(gBS->LocateProtocol(&SecGuid, NULL, &Sec)) ? 7 : 8); }
   { static EFI_GUID UsbFnGuid = {0x32d2963a,0xfe5d,0x4f30,{0xb6,0x33,0x6e,0x5d,0xc5,0x58,0x03,0xcc}};
     static EFI_GUID QcomUsbGuid = {0xd9d9ce48,0x44b8,0x4f49,{0x8e,0x3e,0x2a,0x3b,0x92,0x7d,0xc6,0xc1}};
     EFI_GUID *Guids[2] = {&UsbFnGuid,&QcomUsbGuid};

@@ -597,3 +597,34 @@ flashed, wiped or repartitioned.
   SHA256SUMS verified after extraction, compatibility check
   present, 240 s poll. Whether xnuloader fastboot appears on the
   PC is unknown; no flash/wipe.
+
+## Probe v30 result + v31 allow-all Security arch protocol (2026-12-18)
+- v30 video (37.0 s, frame-checked) + clear photo: full stripes,
+  early-DXE 5 white blocks, bottom band green+3 (StartImage),
+  loader stage 6 (USB started), cyan USB sub-stage 2, magenta
+  small blocks 16 (cap: handle_event returned at least 32768
+  times), red exception line(s), no yellow event row (NoEvent
+  only). Cyan 3 (host connected) never appeared.
+- v30 probe-log: hash OK, product `canoe`, unlocked yes,
+  `Booting OKAY`; no fastboot/adb on the PC to t+130s (log ends
+  there, poll incomplete). xnuloader fastboot did not appear.
+- Comparison: recovered from v29 (LoadImage failed) back to the
+  v26 position; AcpiTableDxe dispatch neither broke LoadImage
+  nor fixed enumeration. Same place as v26.
+- Depex trace: `UsbfnDwc3Dxe` depex includes the Security arch
+  protocol (`a46423e3-4617-49f1-b9ff-d1bfa9115839`); no dispatched
+  driver installed it in v13-v30, so the DWC3 function driver
+  likely never dispatched. Stock `SecurityStubDxe` (v29) broke
+  LoadImage because its Security2 `Defer3rdPartyImageLoad`
+  defers an image loaded from a NULL device path (how KingMark7
+  loads the loader). Exact remaining depex blockers unknown.
+- v31: KingDiagDxe (third in APRIORI) installs an allow-all
+  Security arch protocol (no Security2); KingMark7 paints
+  white+8 instead of white+7 while connecting USB handles if
+  the protocol is present. Loader unchanged (sha256
+  `d137436ad12b90556e81e62fe3bcc6673a31c9622b0169f861709f1ffa5acc90`);
+  UEFI build Success, 137 images verified, img sha256
+  `7b274b35ae35b3e7270c0cf9dc0a6b7b70fb68f7564d1011ab255c6be5e886eb`, header v3.
+- Package v31 zip sha256 `b0495777418fedd40e95600dc85605abc07a7ea244556ca921fb1e58aee3f213`, SHA256SUMS verified after
+  extraction, compatibility check present, 240 s poll. Whether
+  xnuloader fastboot appears on the PC is unknown; no flash/wipe.

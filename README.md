@@ -27,9 +27,13 @@ flashing, no wipe, Android stays untouched.
 > the ACPI SDT protocol, so UsbConfigDxe/UsbInitDxe likely never
 > dispatched before) plus SecurityStubDxe, but regressed:
 > white+7, cyan+1, yellow+2, then magenta+4 — LoadImage failed
-> and the loader never ran (no fastboot to t+80s). Probe **v30**
-> skips SecurityStubDxe again, keeps AcpiTableDxe, and encodes
-> LoadImage errors in the band (magenta+6/+7/+8), result pending. Nothing in
+> and the loader never ran (no fastboot to t+80s); probe v30
+> skipped SecurityStubDxe again and recovered to the v26
+> position (green+3, stage 6, cyan 2, magenta 16 cap, no
+> fastboot to t+130s). Probe **v31** installs an allow-all
+> Security arch protocol early (UsbfnDwc3Dxe's depex needs it;
+> stock SecurityStubDxe breaks LoadImage via Security2
+> deferral), result pending. Nothing in
 > this repository is a finished iOS installer. Do not expect a Home
 > Screen yet.
 
@@ -177,7 +181,7 @@ CHANGELOG.md         Probe-by-probe summary
 CONTRIBUTING.md      Contribution + evidence rules
 REFS.md              Hardware / reference notes
 .github/             Issue & PR templates, CI checks
-probe-v30/           Current probe launcher script + README/changelog
+probe-v31/           Current probe launcher script + README/changelog
                      (scripts only; older probe folders are removed
                      at every update — history is in STATUS/CHANGELOG)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source

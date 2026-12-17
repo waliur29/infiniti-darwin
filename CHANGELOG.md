@@ -1,5 +1,20 @@
 # Changelog
 
+## v31 probe (2026-12-18)
+- v30 result: video (37.0 s) + photo frame-checked — green+3,
+  loader stage 6, cyan 2, magenta 16 cap (NoEvent spin), red
+  exception line, no yellow event row, cyan 3 never appeared;
+  probe-log hash OK, canoe, unlocked yes, Booting OKAY, no
+  fastboot/adb to t+130s. Recovered from v29 back to the v26
+  position; AcpiTableDxe dispatch neither broke LoadImage nor
+  fixed enumeration.
+- Depex trace: UsbfnDwc3Dxe needs the Security arch protocol,
+  which nothing dispatched installed in v13-v30; stock
+  SecurityStubDxe (v29) broke LoadImage via Security2 deferral
+  of a NULL-device-path image. v31 installs an allow-all
+  Security arch protocol early in KingDiagDxe (no Security2);
+  KingMark7 paints white+8 if present. Result on device pending.
+
 ## v30 probe (2026-12-18)
 - v29 result: video frame-checked — white+7 connecting, cyan+1,
   yellow+2, then magenta+4; green+3 never appeared, so LoadImage

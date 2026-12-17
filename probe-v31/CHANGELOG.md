@@ -1,5 +1,20 @@
 # Changelog
 
+## v31 probe (2026-12-18)
+- v30 result: video (37.0 s) + photo frame-checked — green+3,
+  loader stage 6, cyan 2, magenta 16 cap (NoEvent spin), red
+  exception line, no yellow event row, cyan 3 never appeared;
+  probe-log hash OK, canoe, unlocked yes, Booting OKAY, no
+  fastboot/adb to t+130s. Recovered from v29 back to the v26
+  position; AcpiTableDxe dispatch neither broke LoadImage nor
+  fixed enumeration.
+- Depex trace: UsbfnDwc3Dxe needs the Security arch protocol,
+  which nothing dispatched installed in v13-v30; stock
+  SecurityStubDxe (v29) broke LoadImage via Security2 deferral
+  of a NULL-device-path image. v31 installs an allow-all
+  Security arch protocol early in KingDiagDxe (no Security2);
+  KingMark7 paints white+8 if present. Result on device pending.
+
 ## v30 probe (2026-12-18)
 - v29 result: video frame-checked — white+7 connecting, cyan+1,
   yellow+2, then magenta+4; green+3 never appeared, so LoadImage
@@ -13,20 +28,33 @@
   Result on device pending.
 
 ## v29 probe (2026-12-18)
-- v28 result: stripes + cyan 8 + bottom white 6 (KingMark6), black
-  ~13.5 s, KingMark7/loader never appeared; no fastboot/adb to
-  t+70s. Late ClockDxe hangs or gates the display too.
-- v29 skips ClockDxe again; dispatches AcpiTableDxe before
-  UsbConfigDxe (its depex needs the ACPI SDT protocol, so
-  UsbConfigDxe/UsbInitDxe likely never dispatched in v23-v28) and
-  restores SecurityStubDxe. Result on device pending.
+- v28 result: video frame-checked — stripes, early-DXE 5 white
+  blocks, cyan 8 at ~6 s, bottom white 6 (KingMark6) from ~7 s,
+  black from ~13.5 s; KingMark7/loader band never appeared, loader
+  never launched. probe-log hash OK, canoe, unlocked yes,
+  Booting OKAY, no fastboot/adb to t+70s. Further than v27
+  (checkpoint 6 vs 1) but regressed versus v26 (loader stage 6);
+  late ClockDxe hangs or gates the display too, which one unknown.
+- v29 skips ClockDxe again and fixes a depex chain found by code
+  trace: UsbConfigDxe needs the ACPI SDT protocol, but
+  AcpiTableDxe was never dispatched, so UsbConfigDxe and
+  UsbInitDxe likely never dispatched in v23-v28. v29 dispatches
+  AcpiTableDxe before UsbConfigDxe and restores SecurityStubDxe
+  (Security arch protocol in UsbfnDwc3Dxe's depex, salami order).
+  Result on device pending.
 
 ## v28 probe (2026-12-18)
-- v27 result: stripes + cyan 8 + white 1, black ~3.5 s, checkpoint
-  2 never seen, loader never launched; no fastboot/adb to t+55s.
-- v28 dispatches ClockDxe at the end of APRIORI, right before the
-  loader launch. Result on device pending.
-
+- v27 result: video frame-checked — stripes, early-DXE 5 white
+  blocks, cyan 8 (Calibration/Vcs done), white 1, black from
+  ~3.5 s; checkpoint 2 never seen, loader never launched.
+  probe-log hash OK, canoe, unlocked yes, Booting OKAY, no
+  fastboot/adb to t+55s (log ends there). Stock-position ClockDxe
+  hangs or gates the display before the loader starts; which one
+  is unknown.
+- v28 moves ClockDxe dispatch to the end of APRIORI, immediately
+  before the KingMark7 loader launch (after SPMI/PMIC, Display,
+  UsbInit). Screen may go black after the full marker rows; the
+  240 s PC poll is the evidence. Result on device pending.
 
 ## v27 probe (2026-12-18)
 - v26 result: green+3, loader stage 6, cyan 2, magenta 14 then 16
