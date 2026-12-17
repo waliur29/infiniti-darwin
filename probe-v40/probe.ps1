@@ -1,17 +1,16 @@
-# OnePlus 15 (infiniti) RAM boot probe v39 - PRIVATE. Nothing flashed/wiped.
-# v38 result (loader-log.txt + probe-log): xnuloader at t+35s,
-# loader log has NO 'display ... at ...' line at all and says
-# 'platform qemu-virt'. So the GOP protocol itself is missing when
-# the loader starts (this UEFI launches it from APRIORI before BDS
-# connects controllers) - it is not a framebuffer-base mismatch.
-# The splash framebuffer is proven on screen at 0xfc800000,
-# 1272x2772 (DTB cont_splash_region, stripe markers since v5).
-# v39 loader fix: when no GOP is found, the loader uses that
-# splash framebuffer and selects the board whose fb-base matches
-# (infiniti), instead of falling back to qemu-virt. Same kernel,
-# same bootargs cpus=6 bootcpu=0. The script still reads the
-# loader log first and stops before oem run unless the platform
-# is infiniti.
+# OnePlus 15 (infiniti) RAM boot probe v40 - PRIVATE. Nothing flashed/wiped.
+# v39 result (probe-log + log.txt + photo): platform infiniti proven
+# (display 1272x2772 at fc800000), kernel entered on core 0, PL011 panic
+# gone - scheduler/IOKit reached, cpu 1 online - then panic
+# [recount_track_cpu_kind] element modified after free. cpus=6 took only
+# the small cores (small-cores=0x3f); peridot proved this panic when the
+# kernel gets only the small kind, and cpus=8 bootcpu=7 (big core) clears it.
+# v40: loader rebuilt with explicit core MPIDRs (0,100..500,10000,10100
+# from the DTB cpu@ nodes; core-shift alone computed invalid 0x600/0x700
+# for the prime cores, PSCI error 2 in v35). UEFI image rebuilt with the
+# new loader embedded. Same kernel, bootargs cpus=8 bootcpu=7. The script
+# still reads the loader log first and stops before oem run unless the
+# platform is infiniti.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -31,8 +30,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v39 (RAM only, no flash, no wipe)"
-Log "v39: loader fixed for missing GOP (v38 loader-log had no display line, platform qemu-virt). No GOP -> splash framebuffer 0xfc800000 1272x2772, infiniti profile. Same kernel, bootargs cpus=6 bootcpu=0. Script stops before oem run unless platform is infiniti."
+Log "OnePlus 15 RAM boot probe v40 (RAM only, no flash, no wipe)"
+Log "v40: v39 platform infiniti + kernel scheduler/IOKit proven, then recount_track_cpu_kind panic (only small cores). Loader rebuilt with explicit prime-core MPIDRs 0x10000/0x10100, bootargs cpus=8 bootcpu=7. Script stops before oem run unless platform is infiniti."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {

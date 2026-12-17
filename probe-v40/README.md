@@ -1,4 +1,29 @@
-# OnePlus 15 RAM boot probe v39 — PRIVATE
+# OnePlus 15 RAM boot probe v40 — PRIVATE
+
+## v40 next step: explicit prime-core MPIDRs, boot on prime core
+
+- v39 result (probe-log + log.txt + photo): **platform infiniti
+  proven** (`display 1272 x 2772 at fc800000`), kernel entered on
+  core 0, PL011 panic gone — VM bootstrap, scheduler, IOKit,
+  cpu 1 online — then panic cpu 0
+  `[recount_track_cpu_kind]: element modified after free`.
+  Photo markers unchanged (green+3, stage 6, cyan 4, magenta 16,
+  yellow 3). No userspace/launchd/Home Screen.
+- Cause: `cpus=6` takes only the small cores (small-cores=0x3f).
+  Peridot proved this exact panic when the kernel gets only the
+  small kind, and that `cpus=8 bootcpu=7` (big core) clears it.
+  The prime cores cpu@10000/10100 were unreachable: the loader's
+  core-shift mapping computed invalid MPIDRs 0x600/0x700
+  (v35 PSCI error 2).
+- v40 loader fix: explicit core MPIDRs in the board config
+  (`core-mpidrs = <0x0 0x100 ... 0x500 0x10000 0x10100>`),
+  generic loader support for the list; rebuilt loader.efi
+  embedded in a rebuilt UEFI image (header v3). Same kernel,
+  bootargs `cpus=8 bootcpu=7`. The script still stops before
+  `oem run` unless platform is infiniti. Whether the prime
+  core starts and the kernel passes the panic is unknown;
+  result pending.
+- RAM-only, compatibility check first, nothing flashed/wiped.
 
 ## v39 next step: loader GOP fallback fix
 

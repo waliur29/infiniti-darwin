@@ -1,44 +1,68 @@
 # Changelog
 
+## v40 probe (2026-12-18)
+- v39 result: **platform infiniti proven** (display 1272x2772 at
+  fc800000), kernel entered on core 0, PL011 panic gone —
+  scheduler/IOKit reached, cpu 1 online — then panic
+  `[recount_track_cpu_kind]: element modified after free`.
+  Photo markers unchanged. No userspace.
+- Cause: `cpus=6` takes only the small cores (small-cores=0x3f);
+  peridot proved this panic with only the small kind and that
+  booting on a big core (`cpus=8 bootcpu=7`) clears it. The prime
+  cores cpu@10000/10100 were unreachable: core-shift computed
+  invalid MPIDRs 0x600/0x700 (v35 PSCI error 2).
+- v40: loader rebuilt with explicit core MPIDRs
+  (`core-mpidrs` in soc.dtsi, generic loader support), UEFI image
+  rebuilt with the new loader embedded. Same kernel, bootargs
+  `cpus=8 bootcpu=7`; script still stops before `oem run` unless
+  platform is infiniti. Result pending.
+
 ## v39 probe (2026-12-18)
 - v38 result: xnuloader t+35s, script stopped before
   `oem run`. loader-log.txt has no display line and says
   `platform qemu-virt` — the GOP protocol is missing at
   loader start (APRIORI launch before BDS connect), not a
-  framebuffer-base mismatch.
-- v39: loader rebuilt — no GOP means use the proven splash
-  framebuffer 0xfc800000 (1272x2772) and select the
-  infiniti profile; UEFI image rebuilt with the new loader
-  embedded (hash-verified). Same kernel/bootargs
-  (`cpus=6 bootcpu=0`); script still stops before `oem run`
-  unless platform is infiniti. Result pending.
+  framebuffer-base mismatch. Splash framebuffer
+  0xfc800000 (1272x2772) is proven on screen.
+- v39: loader rebuilt — no GOP means use the splash
+  framebuffer and select the infiniti profile; UEFI image
+  rebuilt with the new loader embedded (hash-verified,
+  header v3). Same kernel/bootargs (`cpus=6 bootcpu=0`);
+  script still stops before `oem run` unless platform is
+  infiniti. Result pending.
 
 
 ## v38 probe (2026-12-18)
-- v37 result: xnuloader t+35s, payload staged, `oem run`
-  OKAY; kernel entered on core 0 (`cpus=6 bootcpu=0`),
-  then early panic "Invalid kernel stack pointer"
-  (ESR 0x96000010, FAR +0x30), same as v34. Photo markers
+- v37 result: kernel entered on core 0 (`cpus=6
+  bootcpu=0`), then early panic "Invalid kernel stack
+  pointer" (ESR 0x96000010), same as v34. Photo markers
   unchanged. No userspace.
-- Cause: fault is PL011 UART init (UARTCR writes
-  0x300/0x70/0x301) at phys 0x09000000 — the qemu-virt
-  profile's UART. The loader matches the GOP framebuffer
-  base against board fb-base (infiniti 0xfc800000); no
-  match means qemu-virt fallback (wrong GIC/UART/io).
-  Our board-config defect.
-- v38: same image/kernel/bootargs; script captures the
-  loader log's display/platform lines into probe-log.txt
-  and stops before `oem run` unless platform is infiniti.
-  Result pending.
+- Cause: fault is PL011 UART init at phys 0x09000000 —
+  the qemu-virt profile's UART. The loader matches the
+  GOP framebuffer base against board fb-base (infiniti
+  0xfc800000); apparently no match, so it fell back to
+  qemu-virt (wrong GIC/UART/io window). Our
+  board-config defect.
+- v38: same image/kernel/bootargs; diagnostic script
+  captures the loader log's display/platform lines and
+  stops before `oem run` unless platform is infiniti.
+  Result: no display line, platform qemu-virt (see v39).
 
 
 ## v37 probe (2026-12-18)
 - v36 result: xnuloader t+35s, payload staged, `oem run`
-  OKAY; core 5 did not start, PSCI error 2 (same as core 7
-  in v35). Photo markers unchanged. Kernel never ran.
+  OKAY; core 5 did not start — "PSCI error 2", same as
+  core 7 in v35. Photo markers unchanged (green+3, stage
+  6, cyan 4, magenta 16, yellow 3). Kernel never ran.
+- Secondary-core PSCI start therefore fails generally,
+  not only for prime-core MPIDR mapping.
 - v37: same image/kernel, bootargs only — `cpus=6
-  bootcpu=0` (kernel on already-running core 0, avoiding
-  loader PSCI secondary start). Result pending.
+  bootcpu=0` (kernel on already-running core 0). Result
+  pending.
+
+## Repository renamed (2026-12-18)
+- Repository renamed from `waliur29/oneplus15-ios` to
+  `waliur29/infiniti-darwin`; old links redirect.
 
 ## v36 probe (2026-12-18)
 - v35 result: payload staged, `oem run` OKAY, but core 7

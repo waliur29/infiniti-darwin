@@ -1,5 +1,22 @@
 # Changelog
 
+## v40 probe (2026-12-18)
+- v39 result: **platform infiniti proven** (display 1272x2772 at
+  fc800000), kernel entered on core 0, PL011 panic gone —
+  scheduler/IOKit reached, cpu 1 online — then panic
+  `[recount_track_cpu_kind]: element modified after free`.
+  Photo markers unchanged. No userspace.
+- Cause: `cpus=6` takes only the small cores (small-cores=0x3f);
+  peridot proved this panic with only the small kind and that
+  booting on a big core (`cpus=8 bootcpu=7`) clears it. The prime
+  cores cpu@10000/10100 were unreachable: core-shift computed
+  invalid MPIDRs 0x600/0x700 (v35 PSCI error 2).
+- v40: loader rebuilt with explicit core MPIDRs
+  (`core-mpidrs` in soc.dtsi, generic loader support), UEFI image
+  rebuilt with the new loader embedded. Same kernel, bootargs
+  `cpus=8 bootcpu=7`; script still stops before `oem run` unless
+  platform is infiniti. Result pending.
+
 ## v39 probe (2026-12-18)
 - v38 result: xnuloader t+35s, script stopped before
   `oem run`. loader-log.txt has no display line and says

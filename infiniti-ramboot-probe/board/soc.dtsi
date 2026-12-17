@@ -108,6 +108,7 @@
 		                                // loader's and the kernel's own requests to the storage (ufs_native=)
 		cores = <8>;                    // the cpu@ nodes
 		core-shift = <8>;               // where the core's number is in its reg: 8 for 0x000, 0x100 ..., 0 for 0, 1 ...
-		small-cores = <0x3f>;           // optional: a bit for each core of the lowest capacity-dmips-mhz
+		small-cores = <0x3f>;
+		core-mpidrs = <0x0 0x100 0x200 0x300 0x400 0x500 0x10000 0x10100>; // DTB cpu@0..500, prime cpu@10000/10100: core-shift alone computes invalid 0x600/0x700           // optional: a bit for each core of the lowest capacity-dmips-mhz
 	};
 };

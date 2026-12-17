@@ -29,10 +29,16 @@ flashing, no wipe, Android stays untouched.
 > loader log proved why: **no display line at all** — the
 > GOP protocol itself is missing when the loader starts
 > (APRIORI launch before BDS connects controllers), not a
-> framebuffer-base mismatch. Probe **v39** rebuilds the
+> framebuffer-base mismatch. Probe **v39** rebuilt the
 > loader to use the proven splash framebuffer
 > (0xfc800000, 1272x2772) and select the infiniti profile
-> when no GOP is found; on-device result pending. Full probe-by-probe history is in
+> when no GOP is found — **proven on device**: kernel
+> entered, PL011 panic gone, scheduler/IOKit reached,
+> cpu 1 online, then panic `[recount_track_cpu_kind]`
+> because `cpus=6` takes only the small cores. Probe
+> **v40** rebuilds the loader with explicit prime-core
+> MPIDRs (0x10000/0x10100) and boots `cpus=8 bootcpu=7`;
+> result pending. Full probe-by-probe history is in
 > [`STATUS.md`](STATUS.md). Nothing in this repository is a
 > finished iOS installer. Do not expect a Home Screen yet.
 
@@ -99,23 +105,20 @@ in [`STATUS.md`](STATUS.md); summary in
   Early panic remains — root cause identified as the
   loader's qemu-virt profile fallback (PL011 UART init at
   0x09000000) because no GOP protocol exists at loader
-  start (v38 loader log: no display line); v39 loader fix
-  built, result pending.
+  start (v38 loader log: no display line). v39 splash-
+  framebuffer fix proven: platform infiniti, kernel
+  scheduler/IOKit, cpu 1 online, then
+  recount_track_cpu_kind panic (only small cores).
 
 ## What is still missing
 
 - ❌ XNU kernel boot past early panic, iOS userspace,
   SpringBoard/Home Screen.
-- ❌ Correct loader board-profile selection on device:
-  no GOP protocol exists at loader start (v38 loader log
-  has no display line), so the loader fell back to
-  qemu-virt (wrong GIC/UART/io window) and the kernel
-  panicked in PL011 UART init. v39 uses the proven splash
-  framebuffer 0xfc800000 to select infiniti instead;
-  on-device proof pending.
-- ❌ Prime-core (cpu@10000/10100) MPIDR mapping in the loader/
-  board config — needs a loader/board rebuild with an explicit
-  MPIDR list.
+- ❌ Kernel boot past recount_track_cpu_kind: v39 proved
+  platform infiniti + scheduler/IOKit, then panicked with
+  only the small cores. v40 adds explicit prime-core
+  MPIDRs (0x10000/0x10100) to the loader and boots
+  `cpus=8 bootcpu=7`; on-device proof pending.
 - ❌ iPhone 18 Pro Max (`iPhone19,7`) identity — no DeviceTree/IPSW
   identity for it is available here, so no fake identity is used.
   Current known profile work is based on `iPhone12,1`.
@@ -209,7 +212,7 @@ CHANGELOG.md         Probe-by-probe summary
 CONTRIBUTING.md      Contribution + evidence rules
 REFS.md              Hardware / reference notes
 .github/             Issue & PR templates, CI checks
-probe-v39/           Current probe launcher script + README/changelog
+probe-v40/           Current probe launcher script + README/changelog
                      (scripts only; older probe folders are removed
                      at every update — history is in STATUS/CHANGELOG)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source

@@ -903,3 +903,46 @@ flashed, wiped or repartitioned.
   check (product/unlocked), RAM-only. Whether platform becomes
   infiniti on device and the kernel boots past the PL011 panic
   is unknown; no flash/wipe.
+
+## Probe v39 result + v40 explicit prime-core MPIDRs (2026-12-18)
+- v39 photo: green+3, loader stage 6, cyan sub-stage 4, magenta 16
+  (cap), yellow 3 — same markers as v34-v38.
+- v39 probe-log: hash OK, product `canoe`, unlocked yes, `Booting
+  OKAY`; xnuloader at t+35s; loader lines `display: no GOP; using
+  splash framebuffer`, `display 1272 x 2772 at fc800000`,
+  `platform infiniti` — **infiniti profile proven on device**.
+  Payload staged, `oem run` OKAY; log capture identical
+  (34675 bytes) all 20 times. loader-log.txt itself was not sent.
+- v39 log.txt: cores listed `0 100 200 300 400 500`, cmdline
+  `cpus=6 bootcpu=0`, kernel entered, screen init at FC800000
+  1272x2772, GICv3 distributor/redistributor mapped, VM bootstrap,
+  scheduler, IOKit, processor 0-5 init, cpu 1 online via PSCI —
+  **PL011 panic cleared**. Then panic cpu 0
+  `[recount_track_cpu_kind]: element modified after free`;
+  DebuggerXCallEnter failed for cpu 2-5 (not started yet).
+  No userspace/launchd/Home Screen.
+- Comparison: big advance over v34/v37 (early PL011 panic before
+  scheduler). Cause: `cpus=6` takes only the small cores
+  (small-cores=0x3f); peridot proved this exact panic when the
+  kernel gets only the small kind (`cpus=1` E-core) and that
+  `cpus=8 bootcpu=7` (big core) clears it. Here the big cores are
+  the prime pair cpu@10000/10100, unreachable while the loader's
+  core-shift mapping computed invalid MPIDRs 0x600/0x700
+  (v35 PSCI error 2).
+- v40: loader rebuilt with explicit core MPIDRs. Generic change:
+  platform struct gains `core_mpidr[8]`, boards.py emits it from
+  soc.dtsi `core-mpidrs`, run.c maps core number <-> MPIDR through
+  it (bootcpu parse, cpu list, small-core check). infiniti lists
+  `0x0 0x100 0x200 0x300 0x400 0x500 0x10000 0x10100` (DTB
+  cpu@ nodes). Unmodified rebuild first matched the v39 loader
+  hash exactly (reproducible); new loader.efi sha256
+  `7acdf12c149ec58974774bb5fe60e6eaf676341078c11951b56b39a1d6dace0d`
+  (106496 bytes), embedded as KingLoader.efi in a rebuilt
+  oneplus-plk110 UEFI image (build success, header v3, img
+  sha256 `418d1c14eeb9e9e1d2a35daa92053ae11e363fadcbb4dd66ad82bc99190eeced`).
+  Same kernel, bootargs `cpus=8 bootcpu=7`. Script still stops
+  before `oem run` unless platform is infiniti.
+- Package `infiniti-ramboot-probe-v40-PRIVATE.zip`, RAM-only,
+  compatibility check (product/unlocked). Whether the prime core
+  starts and the kernel passes recount_track_cpu_kind toward
+  userspace is unknown; no flash/wipe.
