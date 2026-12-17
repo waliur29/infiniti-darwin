@@ -1,4 +1,28 @@
-# OnePlus 15 RAM boot probe v34 — PRIVATE
+# OnePlus 15 RAM boot probe v35 — PRIVATE
+
+## v34 result (proven — kernel entry, early panic)
+- Photo crop-checked: green+3, loader stage 6, cyan sub-stage
+  **4** (first command), magenta 16 (cap), yellow **3**
+  (transfer event).
+- probe-log: hash OK, canoe, unlocked yes, Booting OKAY;
+  xnuloader at t+35s, kernel payload staged, `oem run` OKAY.
+- log.txt: XNULOADER loaded the kernel and jumped; kernel
+  returned with early panic **"Invalid kernel stack pointer"**
+  (ESR 0x96000010). Message buffer reached processor 0 init.
+  Userspace/launchd/Home Screen did not appear.
+- Board check: soc.dtsi GIC values match the phone DTB exactly
+  (dist 0x17000000, redist 0x17080000, size 0x200000, stride
+  0x40000), so the peridot redistributor-size defect is NOT
+  present here. DTB CPUs: cpu@0..500 (6 cores) + cpu@10000/
+  10100 (2 prime cores, second cluster).
+
+## v35 next step: bootargs only
+- Same proven v33 UEFI/loader image and same kernel binary as
+  v34 (hashes unchanged). No source build in this step.
+- Only change: bootargs `cpus=8 bootcpu=7` instead of `cpus=1`
+  (the proven peridot/sunfish path: kernel on the big core,
+  loader keeps its own core). Whether this clears the panic on
+  SM8850 is unknown; result pending.
 
 ## v33 result (proven — enumeration breakthrough)
 - Photo (01:53, crop-checked): full stripes, early-DXE 5 white

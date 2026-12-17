@@ -1,8 +1,9 @@
-# OnePlus 15 (infiniti) RAM boot probe v34 - PRIVATE. Nothing flashed/wiped.
+# OnePlus 15 (infiniti) RAM boot probe v35 - PRIVATE. Nothing flashed/wiped.
 # v33 proved USB enumeration: cyan 3 + yellow 10 on screen, xnuloader
-# fastboot on the PC from t+35s. v34 stages a kernel-only payload to
-# xnuloader and runs it (Darwin kernel first start on SM8850, cpus=1,
-# no ramdisk/system image yet), capturing the loader log.
+# fastboot on the PC from t+35s. v34 staged a kernel-only payload
+# (cpus=1): kernel entered, then early panic 'Invalid kernel stack
+# pointer'. v35 keeps the same image/kernel, only bootargs change to
+# cpus=8 bootcpu=7 (the proven peridot path), capturing the log.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -22,8 +23,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v34 (RAM only, no flash, no wipe)"
-Log "v34: same proven v33 UEFI/loader image (enumeration worked: xnuloader at t+35s). After xnuloader appears this script stages a kernel-only payload (kernel + cmdline cpus=1 + usb) and runs it, then captures oem log for 5 minutes. No ramdisk/system image in this step."
+Log "OnePlus 15 RAM boot probe v35 (RAM only, no flash, no wipe)"
+Log "v35: same proven v33 UEFI/loader image and same kernel as v34; only bootargs changed to cpus=8 bootcpu=7 (v34 cpus=1 panicked early). After xnuloader appears this script stages a kernel-only payload and runs it, then captures oem log for 5 minutes. No ramdisk/system image in this step."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {

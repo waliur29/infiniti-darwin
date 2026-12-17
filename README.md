@@ -43,9 +43,12 @@ flashing, no wipe, Android stays untouched.
 > UsbConfigDxe right after it and skips CPRDxe — and **USB
 > enumeration worked**: cyan 3 (host connected), yellow 10
 > (connected event), and `xnuloader` fastboot on the PC from
-> t+35s (photo + probe-log evidence). Probe **v34** keeps that
+> t+35s (photo + probe-log evidence). Probe **v34** kept that
 > image and stages a kernel-only payload to xnuloader
-> (`oem run`, `cpus=1`, log capture), result pending. Nothing in
+> (`oem run`, `cpus=1`, log capture): the kernel entered, then
+> early-panicked ("Invalid kernel stack pointer"). Probe **v35**
+> keeps the same image/kernel and changes only bootargs to
+> `cpus=8 bootcpu=7`, result pending. Nothing in
 > this repository is a finished iOS installer. Do not expect a Home
 > Screen yet.
 
@@ -201,7 +204,7 @@ CHANGELOG.md         Probe-by-probe summary
 CONTRIBUTING.md      Contribution + evidence rules
 REFS.md              Hardware / reference notes
 .github/             Issue & PR templates, CI checks
-probe-v34/           Current probe launcher script + README/changelog
+probe-v35/           Current probe launcher script + README/changelog
                      (scripts only; older probe folders are removed
                      at every update — history is in STATUS/CHANGELOG)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source

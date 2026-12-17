@@ -743,3 +743,28 @@ flashed, wiped or repartitioned.
   Any failed step stops before `oem run`. RAM-only.
 - Whether the kernel starts on SM8850, what the log/screen show,
   and whether userspace follows are unknown; no flash/wipe.
+
+## Probe v34 result + v35 bootargs (2026-12-18)
+- v34 photo crop-checked: green+3, loader stage 6, cyan
+  sub-stage 4 (first command), magenta 16 (cap), yellow 3
+  (transfer event).
+- v34 probe-log: hash OK, canoe, unlocked yes, Booting OKAY;
+  xnuloader at t+35s, kernel payload staged, `oem run` OKAY.
+- v34 log.txt: XNULOADER loaded the kernel and jumped; kernel
+  returned with early panic "Invalid kernel stack pointer"
+  (ESR 0x96000010, FAR 0xfffffff1ff400030). Message buffer
+  reached processor 0 init. No userspace/launchd/Home Screen.
+  Log capture identical (2351 bytes) all 20 times.
+- Board check without any source build: soc.dtsi GIC values
+  match the phone DTB exactly (dist 0x17000000, redist
+  0x17080000, size 0x200000, stride 0x40000), so the peridot
+  redistributor-size defect is not present. DTB CPUs:
+  cpu@0..500 (6 cores) + cpu@10000/10100 (2 prime cores).
+  v34 cmdline was `cpus=1` with no bootcpu; loader listed
+  core 0 only.
+- v35: same proven v33 image and same kernel binary; only
+  bootargs change to `cpus=8 bootcpu=7` (proven peridot/
+  sunfish path). Package zip sha256
+  `bdb1483b6542ff576804732a7f8d36c530aed5e2c612303e723868330075391a`,
+  SHA256SUMS verified after extraction, compatibility check,
+  RAM-only. Whether the panic clears is unknown; no flash/wipe.

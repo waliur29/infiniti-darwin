@@ -1,5 +1,16 @@
 # Changelog
 
+## v35 probe (2026-12-18)
+- v34 result: kernel payload staged, `oem run` OKAY, Darwin
+  kernel entered, then early panic "Invalid kernel stack
+  pointer" (ESR 0x96000010); cyan 4 (first command), yellow 3
+  (transfer). No userspace.
+- Board GIC values verified against the phone DTB (redist
+  0x17080000, size 0x200000, stride 0x40000): the peridot
+  redistributor-size defect is not present.
+- v35: same image/kernel, bootargs only — `cpus=8 bootcpu=7`
+  instead of `cpus=1`. Result pending.
+
 ## v34 probe (2026-12-18)
 - v33 result: **USB enumeration proven.** Photo crop-checked:
   green+3, loader stage 6, cyan sub-stage 3 (host connected),
