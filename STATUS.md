@@ -946,3 +946,27 @@ flashed, wiped or repartitioned.
   compatibility check (product/unlocked). Whether the prime core
   starts and the kernel passes recount_track_cpu_kind toward
   userspace is unknown; no flash/wipe.
+
+## Probe v40 result + v41 ramdisk root (2026-12-18)
+- v40 photo: green+3, loader stage 6, cyan sub-stage 4, magenta 16
+  (cap), yellow 3 — same markers as v34-v39.
+- v40 probe-log: hash OK, canoe, unlocked yes, Booting OKAY;
+  xnuloader t+35s, platform infiniti, payload staged, oem run OKAY;
+  log capture 1725 bytes then 57178 bytes, identical after.
+- v40 log.txt: cores `10100 10000 500 400 300 200 100`, kernel on
+  prime core 10100, PSCI CPU_ON for cpu 1-6, "all 7 processors are
+  running", scheduler/IOKit — **recount_track_cpu_kind panic
+  cleared**. Then panic `Failed to mount root device
+  @IOKitBSDInit.cpp:956`: no ramdisk/root image was staged.
+  No userspace/launchd/Home Screen.
+- Comparison: big advance over v39 (recount panic). Remaining
+  blocker is simply the missing root filesystem.
+- v41: same proven v40 image/kernel/bootargs; script stages
+  dsuboot.apfs resident via `oem ramdisk` (root md0, CRC check)
+  and adds hakios-small.apfs as payload ramdisk (md1), mirroring
+  the proven peridot RAM-boot route minus the 4.6 GB system image.
+  dsuboot/hakios images are the existing peridot-built ones (stage0
+  is generic; per-device firmware inside is peridot's — whether
+  stage0/launchd starts on SM8850 is unknown). Script still stops
+  before oem run unless platform is infiniti; any failed stage
+  stops before oem run. RAM-only, compatibility check.

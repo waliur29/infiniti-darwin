@@ -1,4 +1,4 @@
-# OnePlus 15 (infiniti) RAM boot probe v40 - PRIVATE. Nothing flashed/wiped.
+# OnePlus 15 (infiniti) RAM boot probe v41 - PRIVATE. Nothing flashed/wiped.
 # v39 result (probe-log + log.txt + photo): platform infiniti proven
 # (display 1272x2772 at fc800000), kernel entered on core 0, PL011 panic
 # gone - scheduler/IOKit reached, cpu 1 online - then panic
@@ -30,8 +30,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v40 (RAM only, no flash, no wipe)"
-Log "v40: v39 platform infiniti + kernel scheduler/IOKit proven, then recount_track_cpu_kind panic (only small cores). Loader rebuilt with explicit prime-core MPIDRs 0x10000/0x10100, bootargs cpus=8 bootcpu=7. Script stops before oem run unless platform is infiniti."
+Log "OnePlus 15 RAM boot probe v41 (RAM only, no flash, no wipe)"
+Log "v41: v40 prime core started, recount panic cleared, all processors running, then Failed to mount root device (no ramdisk). Adds resident dsuboot md0 + hakios-small ramdisk md1. Script stops before oem run unless platform is infiniti."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {
@@ -108,8 +108,17 @@ if ($platLine -ne "infiniti") {
 }
 Log "Platform is infiniti - continuing with the kernel run."
 
-# Kernel-only payload (XNUP): kernel + cmdline + usb. No ramdisk yet:
-# this step only proves the Darwin kernel starts on SM8850.
+# Resident ramdisk: dsuboot.apfs becomes root md0 (loader adds rd=md0
+# when the payload has no root of its own; payload ramdisk = md1).
+$dsu = Join-Path $here "dsuboot.apfs"
+if (-not (Test-Path $dsu)) { Stop-Fail "dsuboot.apfs missing" }
+Log "oem ramdisk (resident dsuboot, $([math]::Round((Get-Item $dsu).Length/1MB,1)) MB)..."
+$out = Run-Fb $fb @("-s", "xnuloader", "oem", "ramdisk"); Log $out
+if (-not (FbOk $out)) { Stop-Fail "oem ramdisk" }
+$out = Run-Fb $fb @("-s", "xnuloader", "stage", $dsu); Log $out
+if (-not (FbOk $out)) { Stop-Fail "dsuboot stage" }
+$out = Run-Fb $fb @("-s", "xnuloader", "oem", "ramdisk", "crc"); Log $out
+Log "dsuboot resident. Building kernel+ramdisk payload..."
 $args1 = ((Get-Content (Join-Path $here "bootargs.txt") -Raw) -replace "\s+", " ").Trim()
 $epoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 30
 $cmdline = "$args1 epoch=$epoch"
@@ -124,6 +133,7 @@ function Add-Entry([string]$name, [byte[]]$data) {
   if ($pad) { $bw.Write((New-Object byte[] $pad)) }
 }
 Add-Entry "kernel" ([IO.File]::ReadAllBytes((Join-Path $here "kernel")))
+Add-Entry "ramdisk" ([IO.File]::ReadAllBytes((Join-Path $here "hakios-small.apfs")))
 Add-Entry "cmdline" ([Text.Encoding]::ASCII.GetBytes($cmdline + [char]0))
 Add-Entry "usb" ([Text.Encoding]::ASCII.GetBytes("1" + [char]0))
 $bw.Write((New-Object byte[] 24)); $bw.Flush()

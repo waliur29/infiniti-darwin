@@ -1,0 +1,324 @@
+# OnePlus 15 iOS RAM Boot
+
+Experimental RAM-only porting work to boot iOS on the OnePlus 15
+(hardware **PLK110**, codename **`infiniti`**, Snapdragon 8 Elite
+Gen 5 **SM8850 / canoe**) via UEFI and the HackiOS loader — no
+flashing, no wipe, Android stays untouched.
+
+> **⚠️ Experimental — iOS does not boot yet.**
+> On real hardware, UEFI runs, DXE drivers dispatch, the HackiOS
+> loader starts and **USB enumeration works**: probe v33 reached
+> cyan 3 (host connected) and yellow 10 (connected event), with
+> `xnuloader` fastboot on the PC from t+35s (photo + probe-log
+> evidence). Probe v34 staged a kernel-only payload to xnuloader
+> and ran `oem run` (`cpus=1`): the Darwin kernel entered, then
+> early-panicked ("Invalid kernel stack pointer"); no userspace.
+> Probe v35 (`cpus=8 bootcpu=7`) regressed diagnostically: core 7
+> never started ("PSCI error 2") because the board config's
+> core-shift mapping computes an invalid MPIDR for the prime
+> cores (DTB cpu@10000/10100). Probe v36 (`cpus=6 bootcpu=5`)
+> failed the same way — core 5 also never started (PSCI
+> error 2), so secondary-core PSCI start fails generally.
+> Probe v37 (`cpus=6 bootcpu=0`) entered the kernel on
+> core 0, then hit the same early panic as v34. The fault
+> is the kernel's PL011 UART init at phys 0x09000000 — the
+> **qemu-virt** profile's UART: the loader matches the GOP
+> framebuffer base against the board fb-base (infiniti
+> 0xfc800000), apparently got no match, and fell back to
+> qemu-virt (wrong GIC/UART/io window). Probe v38's
+> loader log proved why: **no display line at all** — the
+> GOP protocol itself is missing when the loader starts
+> (APRIORI launch before BDS connects controllers), not a
+> framebuffer-base mismatch. Probe **v39** rebuilt the
+> loader to use the proven splash framebuffer
+> (0xfc800000, 1272x2772) and select the infiniti profile
+> when no GOP is found — **proven on device**: kernel
+> entered, PL011 panic gone, scheduler/IOKit reached,
+> cpu 1 online, then panic `[recount_track_cpu_kind]`
+> because `cpus=6` takes only the small cores. Probe
+> **v40** rebuilt the loader with explicit prime-core
+> MPIDRs (0x10000/0x10100) and booted `cpus=8 bootcpu=7` —
+> **proven**: prime core started, recount panic cleared,
+> all processors running, then panic `Failed to mount root
+> device` (no ramdisk staged). Probe **v41** adds a
+> resident dsuboot ramdisk (root md0) plus a hakios ramdisk
+> (md1); result pending. Full probe-by-probe history is in
+> [`STATUS.md`](STATUS.md). Nothing in this repository is a
+> finished iOS installer. Do not expect a Home Screen yet.
+
+![Status](https://img.shields.io/badge/status-experimental-orange)
+![iOS boot](https://img.shields.io/badge/iOS%20boot-not%20yet-red)
+![RAM only](https://img.shields.io/badge/RAM--only-no%20flash-blue)
+![Device](https://img.shields.io/badge/device-OnePlus%2015%20PLK110-green)
+
+**Order of work:** (1) iOS boot → (2) boot menu → (3) easy
+installer for other OnePlus 15 owners.
+
+
+## Device compatibility
+
+| Item | Value |
+|---|---|
+| Device | OnePlus 15, hardware **PLK110** (China), software CPH2747 global convert also used for testing |
+| Codename | `infiniti`, device `OP611FL1`, fastboot product `canoe` |
+| SoC | Snapdragon 8 Elite Gen 5, **SM8850 (canoe)**, soc_id 660 |
+| Display | BOE AD296 panel, 1272×2772 |
+| Touch | Synaptics S3910 (SPI) |
+| GPU | Adreno 840 |
+| Bootloader | **Must be unlocked** |
+| Host PC | Windows with `C:\platform-tools\fastboot.exe` (or fastboot in PATH) for current probe packages |
+
+Other models/variants are **not** supported. The launcher script
+checks fastboot product and unlocked state first and sends nothing
+if they do not match.
+
+## What works so far (proven on hardware)
+
+Evidence rule: progress is claimed only from build logs, device
+logs, photos or video. Full history with probe-by-probe evidence is
+in [`STATUS.md`](STATUS.md); summary in
+[`CHANGELOG.md`](CHANGELOG.md).
+
+- ✅ Firmware/board identification: SM8850/canoe, `infiniti`,
+  panel/touch/GPU/GIC layout verified from the device's own extract.
+- ✅ UEFI build: Project-Aloha `oneplus-plk110` target
+  (SM8850/KaanapaliPkg, RELEASE, NoSb) builds; boot image header v3.
+- ✅ BootShim → UEFI FD entry → PrePi → early DXE on the phone
+  (probe v9–v10, stripe markers + logs).
+- ✅ DXE dispatch progress checkpoint-by-checkpoint (v11–v18):
+  core/GIC/timer, SPMI/PMIC, storage/variable groups pass after
+  skipping drivers that hang in this RAM-boot context
+  (ClockDxe, UFSDxe, OplusStorageDxe, DDRInfo, Ocdt, OplusS4Reset).
+- ✅ HackiOS `loader.efi` embedded in the UEFI firmware volume and
+  launched synchronously from DXE (v20–v21).
+- ✅ Loader entry, GOP/platform detection and watchdog stage
+  reached on device (v21: green band + 3, loader stage 3).
+- ✅ Payload parse and USB start reached on device (v22: loader
+  stage 6 after the 64 MB XNU Payload reservation fix).
+- ✅ **USB enumeration on the PC** (v33): cyan 3 (host connected),
+  yellow 10 (connected event), `xnuloader` fastboot from t+35s.
+  The fix was installing the stub Clock protocol at KingMark6 and
+  dispatching UsbConfigDxe right after it, so the USB config
+  chain could dispatch.
+- ✅ Kernel payload staging and `oem run` (v34): payload staged to
+  xnuloader, Darwin kernel entered, then early panic
+  ("Invalid kernel stack pointer", `cpus=1`); no userspace.
+- ✅ Kernel entry on the already-running core 0 (v37,
+  `cpus=6 bootcpu=0`), after v35/v36 showed secondary-core
+  PSCI start failing ("PSCI error 2" on cores 7 and 5).
+  Early panic remains — root cause identified as the
+  loader's qemu-virt profile fallback (PL011 UART init at
+  0x09000000) because no GOP protocol exists at loader
+  start (v38 loader log: no display line). v39 splash-
+  framebuffer fix proven: platform infiniti, kernel
+  scheduler/IOKit, cpu 1 online, then
+  recount_track_cpu_kind panic (only small cores).
+
+## What is still missing
+
+- ❌ XNU kernel boot past early panic, iOS userspace,
+  SpringBoard/Home Screen.
+- ❌ Kernel boot past recount_track_cpu_kind: v39 proved
+  platform infiniti + scheduler/IOKit, then panicked with
+  only the small cores. v40 adds explicit prime-core
+  MPIDRs (0x10000/0x10100) to the loader and boots
+  `cpus=8 bootcpu=7`; on-device proof pending.
+- ❌ iPhone 18 Pro Max (`iPhone19,7`) identity — no DeviceTree/IPSW
+  identity for it is available here, so no fake identity is used.
+  Current known profile work is based on `iPhone12,1`.
+- ❌ GPU (Adreno 840), touch, Wi-Fi, audio and other iOS drivers.
+- ❌ Boot menu (Android / iOS / Fastboot / Recovery) — planned
+  after iOS boots; if it ever needs flashing, that will be a
+  separate, explicitly approved step.
+- ❌ One-click public installer — planned after boot works, so
+  other OnePlus 15 owners can use it easily.
+
+## Safety: RAM-only, no flash
+
+- Every probe uses `fastboot boot` (RAM only). **No partition is
+  flashed, wiped or repartitioned.** Android and user data are not
+  touched by these packages.
+- **Return to Android:** hold **Power** to force-restart. The RAM
+  image is gone after reboot.
+- If a probe fails or hangs, do **not** rerun it before saving the
+  screen photo/video and `probe-log.txt` — that evidence is how the
+  next fix is found.
+- Private boot-test packages contain device firmware and are
+  **never published**. Only scripts/docs/source in this repo are
+  public.
+
+## Easy use (current probe flow)
+
+There is no public release yet. When a probe package is shared with
+a tester, the flow is:
+
+1. Extract the package zip into a **fresh folder** — never mix files
+   from an older folder (old scripts/bootargs invalidate runs).
+2. Put the phone in fastboot mode and connect USB.
+3. Run `1-probe.cmd`. It verifies SHA256 hashes, checks product
+   (`canoe`) and bootloader unlocked state, and only then RAM-boots.
+   If anything mismatches, it stops and sends nothing.
+4. Keep USB connected for the whole run, record the screen
+   (photo/video), and send `probe-log.txt`, `loader-log.txt` and
+   `log.txt` with the result.
+5. Stuck screen? Hold Power to force-restart back to Android.
+
+The future public installer will keep this shape: compatibility
+check first, one click, clear warnings, and an obvious way back to
+Android.
+
+## Screen markers (how to read a probe)
+
+Colour stripes accumulate as boot stages pass. The two marker rows
+that matter most in recent probes:
+
+**Bottom band (loader launch):**
+
+| Marker | Meaning |
+|---|---|
+| cyan + 1 white block | Searching firmware volume for loader |
+| yellow + 2 | Loader found / LoadImage |
+| green + 3 | StartImage — loader entered |
+| magenta + 4 | Loader returned after green + 3 |
+| magenta + 5 | Loader not found in firmware volume |
+| magenta + 6 | LoadImage failed: EFI_SECURITY_VIOLATION |
+| magenta + 7 | LoadImage failed: EFI_ACCESS_DENIED |
+| magenta + 8 | LoadImage failed: other error |
+
+**Middle diagnostic rows (v32, black strips in the stripes):**
+blue blocks = EFI_USBFN_IO handle count, yellow blocks = Qcom USB
+device protocol handle count, white 1/0 = Qcom USB config
+protocol present, green 1/0 = Clock protocol present (cap 16).
+**Orange blocks (v33+):** sub-checkpoints between KingMark5 and
+KingMark6 (1 SPI/HSUart/PmicGlink, 2 UsbPwrCtrl/OplusSecurity/
+UsbfnDwc3, 3 AcpiTable/Buttons/Display/SimpleFb done).
+
+**Top white blocks (inside the loader):**
+
+| Blocks | Stage |
+|---|---|
+| 1 | Loader entry |
+| 2 | GOP / platform detected |
+| 3 | Watchdog armed |
+| 4 | Payload parsed |
+| 5 | USB start attempted |
+| 6 | USB started (xnuloader fastboot should appear on PC) |
+| 7 | USB unavailable, loader holding |
+| 8 | Kernel payload launch |
+| red top row | Exception / fault |
+
+## Repository layout
+
+```text
+README.md            This file
+STATUS.md            Evidence-based progress log (proven vs unknown)
+CHANGELOG.md         Probe-by-probe summary
+CONTRIBUTING.md      Contribution + evidence rules
+REFS.md              Hardware / reference notes
+.github/             Issue & PR templates, CI checks
+probe-v41/           Current probe launcher script + README/changelog
+                     (scripts only; older probe folders are removed
+                     at every update — history is in STATUS/CHANGELOG)
+uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source
+infiniti-ramboot-probe/board/   Board DTS files
+windows-extract/     Firmware extract scripts (run on your own device)
+```
+
+Private packages, firmware extracts, binaries and logs are kept out
+of this repository on purpose (see below).
+
+## Build (UEFI probe image)
+
+Upstream: Project-Aloha `mu_aloha_platforms`, target
+`oneplus-plk110` (SM8850/KaanapaliPkg, RELEASE, NoSb), submodules
+pinned by that tree. Our changes on top: KingMark/KingSub checkpoint
+drivers in the APRIORI list, dispatch of the hanging drivers listed
+above skipped, HackiOS `loader.efi` embedded as a FREEFORM RAW
+section (the binary itself is not in this repo), 64 MB XNU Payload
+memory reservation.
+
+```sh
+# in a mu_aloha_platforms checkout with submodules initialized
+PATH=<venv>/bin:/usr/lib/llvm-23/bin:$PATH \
+CLANG_BIN=/usr/lib/llvm-23/bin/ \
+<venv>/bin/python build_uefi.py -d oneplus-plk110
+# output: Build/KaanapaliPkg/oneplus-plk110.img (boot header v3)
+```
+
+Board/device config is kept separate (`board/`, `uefi/`) so other
+variants can be added without touching the launcher. Device-shipped
+code does not use Python; Python is only for small dev/build scripts.
+
+## Fork, update and develop
+
+Forking is welcome — if this succeeds, the goal is that anyone can
+use it easily **and** fork it to update/develop it themselves.
+
+```sh
+git remote add upstream https://github.com/waliur29/infiniti-darwin.git
+git fetch upstream
+git merge upstream/main   # or: git rebase upstream/main
+```
+
+- Keep device/board config separate from generic launcher code.
+- Claim progress only from build logs, device logs, photos or
+  video; mark unproven behaviour as unknown.
+- Update `STATUS.md` and `CHANGELOG.md` with every probe result.
+- Clean up the repository at **every** update: remove duplicate,
+  stale or superseded files (old probe doc folders, temporary or
+  unused files, build artifacts) in the same push, keeping only
+  the current probe docs, needed source, build scripts, CI,
+  templates and board config. Never delete needed source/docs on
+  suspicion, and keep README/STATUS links working.
+- Never commit firmware, IPSW/system images, private packages,
+  binaries, tokens, credentials, personal files or probe logs.
+- See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the full rules.
+
+## Troubleshooting
+
+| Symptom | Likely meaning / next step |
+|---|---|
+| Script stops before sending | Compatibility check failed (wrong product or locked bootloader) or hash mismatch — fix that first; nothing was sent to the phone |
+| Black screen, no stripes | BootShim/UEFI did not paint; save `probe-log.txt`, force-restart with Power, do not rerun blindly |
+| Stripes stop, white blocks stop increasing | Boot hung at that checkpoint — count the blocks, photograph the screen, send log + photo |
+| Green band + 3, top blocks = 3 | Loader reached watchdog; payload parse not confirmed (this was v21) |
+| Red line through stage row | Loader exception/fault (v23 marker; stage blocks stay visible) |
+| Cyan blocks below stage row | USB sub-stages: 1 loop, 2 handle_event, 3 connected, 4 command |
+| PC shows `xnuloader` fastboot after stage 6 | USB enumeration works (proven v33) — payload staging is next |
+| Phone stuck on stripes | Hold Power to force-restart; Android returns, nothing was flashed |
+
+## What is NOT in this repository
+
+No personal firmware, no IPSW/system image, no private boot-test
+packages, no loader/FD/boot binaries, no tokens or credentials, no
+probe logs, no personal files. Proprietary files needed for a full
+build must come from your own device or another lawful source, or be
+extracted/built by script (see `windows-extract/`; extract output
+stays private). A future public release will follow the same rule:
+code and scripts public, proprietary files supplied by each user
+from their own device.
+
+## Credits / upstream
+
+- **Project-Aloha** (`mu_aloha_platforms`) — UEFI platform base,
+  `oneplus-plk110` target. Its components keep their own
+  licenses/attribution; see upstream `LICENSE`.
+- **HackiOS** — loader/kernel path used after UEFI. Separate
+  upstream project; its binary is not redistributed here.
+- **UniXNU** (incl. the fairlady/SM8850 reference) — reference only;
+  not the main path and not proven on this hardware.
+
+## License
+
+Upstream components keep their own licenses (above). The license
+for this repository's own code/docs is **still pending the owner's
+decision** — until then, all rights are reserved by the owner.
+Forking on GitHub for personal development is welcome; please do not
+redistribute private packages or proprietary files.
+
+## Repository description & topics (for GitHub settings)
+
+- Description: `Experimental RAM-only iOS boot port for OnePlus 15 (PLK110, SM8850/canoe) via UEFI + HackiOS loader — no flash, no wipe. iOS not booting yet.`
+- Topics: `oneplus-15`, `ios`, `ram-boot`, `uefi`, `hackios`,
+  `xnu`, `snapdragon`, `sm8850`, `canoe`, `infiniti`, `fastboot`,
+  `experimental`

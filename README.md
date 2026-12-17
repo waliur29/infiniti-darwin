@@ -36,9 +36,13 @@ flashing, no wipe, Android stays untouched.
 > entered, PL011 panic gone, scheduler/IOKit reached,
 > cpu 1 online, then panic `[recount_track_cpu_kind]`
 > because `cpus=6` takes only the small cores. Probe
-> **v40** rebuilds the loader with explicit prime-core
-> MPIDRs (0x10000/0x10100) and boots `cpus=8 bootcpu=7`;
-> result pending. Full probe-by-probe history is in
+> **v40** rebuilt the loader with explicit prime-core
+> MPIDRs (0x10000/0x10100) and booted `cpus=8 bootcpu=7` —
+> **proven**: prime core started, recount panic cleared,
+> all processors running, then panic `Failed to mount root
+> device` (no ramdisk staged). Probe **v41** adds a
+> resident dsuboot ramdisk (root md0) plus a hakios ramdisk
+> (md1); result pending. Full probe-by-probe history is in
 > [`STATUS.md`](STATUS.md). Nothing in this repository is a
 > finished iOS installer. Do not expect a Home Screen yet.
 
@@ -212,7 +216,7 @@ CHANGELOG.md         Probe-by-probe summary
 CONTRIBUTING.md      Contribution + evidence rules
 REFS.md              Hardware / reference notes
 .github/             Issue & PR templates, CI checks
-probe-v40/           Current probe launcher script + README/changelog
+probe-v41/           Current probe launcher script + README/changelog
                      (scripts only; older probe folders are removed
                      at every update — history is in STATUS/CHANGELOG)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source

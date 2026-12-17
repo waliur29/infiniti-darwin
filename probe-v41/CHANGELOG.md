@@ -1,5 +1,14 @@
 # Changelog
 
+## v41 probe (2026-12-18)
+- v40 result: prime core 10100 started, PSCI CPU_ON cpu 1-6,
+  "all 7 processors are running" — recount panic cleared.
+  Then panic `Failed to mount root device @IOKitBSDInit.cpp:956`
+  (no ramdisk/root staged). Photo markers unchanged.
+- v41: same image/kernel/bootargs; script stages dsuboot.apfs
+  resident via `oem ramdisk` (root md0, CRC) and adds
+  hakios-small.apfs payload ramdisk (md1). Result pending.
+
 ## v40 probe (2026-12-18)
 - v39 result: **platform infiniti proven** (display 1272x2772 at
   fc800000), kernel entered on core 0, PL011 panic gone —
