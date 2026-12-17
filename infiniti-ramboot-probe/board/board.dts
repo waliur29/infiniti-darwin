@@ -1,0 +1,48 @@
+/dts-v1/;
+
+// infiniti. Started by tools/boards.py new from infiniti.dts.
+// Every value here is to be checked against the device before it is relied on (Documentation/porting.md).
+/ {
+	name = "infiniti";                      // what the loader puts in /chosen/darwin-board
+	description = "OnePlus 15 (PLK110 hardware, CPH2747 global software)";
+	soc = "sm8850";
+
+	// Nothing yet: a feature is listed once its driver has been seen to work on this board
+	// (Documentation/porting.md goes through them in the order to try).
+	features = <>;
+
+	// The panel: qcom,mdss_dsi_panel_AD296_P_3_A0020_dsc_cmd (bootargs msm_drm.dsi_display0, BOE, 1272x2772)
+	backlight {
+		type = "soft"; // dcs needs SM8850 clock offsets, unknown yet
+		panel-mode = "command";
+		min = <1>;
+		max = <4094>;
+		bytes = <2>;
+		byte-order = "msb-first";
+	};
+
+	// The PMIC's real-time clock, read once at boot (rtc=0 leaves it alone): SPMI slave << 8 | the high byte
+	// of its RTC_RW block's registers.
+	rtc {
+		peripheral = <0x061>;
+		name = "the PMK8850's RTC";
+	};
+
+	// The microphones' codec, for the feature "mic-wcd938x": its reset pin is from the tree.
+	// Touch: Synaptics S3910 on spi@1a80000, irq GPIO158, reset GPIO159 (DTB).
+	// Driver feature not yet available/verified; wiring recorded for later.
+
+	loader {
+		fb-base = <0xFC800000>; // cont_splash_region reg in extracted DTB, size 0x2b00000; loader print যাচাই বাকি
+	};
+
+	uefi {
+		fd-base = <0xFF300000>; // mu_aloha sm8850 config / Kaanapali.fdf
+		fd-size = <0x400000>;
+		header-version = <3>;
+	};
+
+	mic {
+		codec-reset = <161>;
+	};
+};
