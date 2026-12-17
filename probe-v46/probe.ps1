@@ -1,4 +1,4 @@
-# OnePlus 15 (infiniti) RAM boot probe v45 - PRIVATE. Nothing flashed/wiped.
+# OnePlus 15 (infiniti) RAM boot probe v46 - PRIVATE. Nothing flashed/wiped.
 # v42 result: Apple logo; init/launchd/backboardd/SpringBoard ran,
 # 828x1792 surfaces created, no swap/present/flip/vsync lines,
 # passd crash-looped. Reboot command ACKed but phone stayed on logo;
@@ -27,8 +27,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v45 (RAM only, no flash, no wipe)"
-Log "v44: v43 Apple logo dimmer, swaplog armed but no swap/present, layers dump never fired. Fix: ca_vbl=1 + CA_LOG_TRIPLE_BUFFERING, soft-backlight args removed (brightness back to v42 level), log capture 20x15s=5 min with completion line. No auto reboot. Stops before oem run unless platform infiniti."
+Log "OnePlus 15 RAM boot probe v46 (RAM only, no flash, no wipe)"
+Log "v45: dim logo, SpringBoard SIGBUS crash-loop (16 crashes, signal 10 x176) - regressed vs v44. v46 fix: soft-backlight args removed (back to bright v44 set) and hakios-small replaced with the 489-job fix10 image (peridot-proven stable SpringBoard, swaplog/bigstack kept; sb_layers diagnostic not in this image). No auto reboot. Stops before oem run unless platform infiniti."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {

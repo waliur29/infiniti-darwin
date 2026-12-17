@@ -1137,3 +1137,36 @@ flashed, wiped or repartitioned.
   `0a3ad5974dd2b8116ae23882da8a237b840693453d8fda1a13cfda4102cfbf74`.
   Whether the combination makes CA present a frame is
   unknown; no flash/wipe.
+
+## Probe v45 result + v46 489-job image patch (2026-12-18)
+- v45 on device: dim Apple logo stuck (owner report);
+  probe-log capture complete 20/20 (log 545608 bytes).
+  Note: probe-log header description line still said v44
+  (stale script text, our defect; cmdline proves v45 ran).
+- v45 log.txt: cmdline carries ca_vbl=1 + soft backlight;
+  swaplog armed in backboardd/SpringBoard, no
+  swap/present/flip/vsync calls, sb_layers never fired.
+  **Regression:** SpringBoard SIGBUS crash-looped —
+  16 crashes, same pc, signal 10 x176 across daemons.
+  v42/v43/v44 logs have zero SpringBoard crashes, so the
+  ca_vbl + soft-backlight combination (only change from
+  v44) triggered it; exact mechanism unknown. This is
+  the peridot fix5 pattern (512-job image, SpringBoard
+  16 SIGBUS crashes) that fix6/fix7 cured by removing
+  23 more jobs (489 total).
+- Comparison: regressed versus v44 (bright logo, stable
+  SpringBoard, no present).
+- v46 small patch (owner request, no big re-download):
+  soft-backlight args removed (bright v44 bootargs set,
+  ca_vbl kept) and hakios-small.apfs replaced with the
+  489-job fix10 image (sha256
+  `d38d8c5b910c3df9c193873f109a69b37dfb28fd685a0bf0303a0b0fef8d2207`;
+  swaplog/bigstack kept, sb_layers diagnostic not in
+  this image). Apply script hash-verifies every
+  pre-existing file including the 9 system chunks and
+  refuses on any mismatch; no auto reboot. Package
+  `infiniti-ramboot-probe-v46-patch-PRIVATE.zip`
+  (6258721 bytes) sha256
+  `79f565f3cef9ce4e62902a0fefb87b8ec9daa96539346df6343c19baef1cb4cd`.
+  Whether SpringBoard stays alive and a frame is
+  presented is unknown; no flash/wipe.

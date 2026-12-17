@@ -62,9 +62,15 @@ flashing, no wipe, Android stays untouched.
 > patch; on device the bright Apple logo returned and
 > capture finished 20/20, ca_vbl took effect, but still
 > no swap/present calls and no Home Screen. Probe **v45**
-> is another small hash-verified patch combining
-> `ca_vbl=1` with the soft-backlight args (never tested
-> together before), log capture 5 minutes, no auto
+> combined `ca_vbl=1` with the soft-backlight args; on
+> device the dim logo stayed and SpringBoard fell into a
+> SIGBUS crash loop (16 crashes, signal 10 x176 — absent
+> in v42-v44), a regression. Probe **v46** is a small
+> hash-verified patch that drops the soft-backlight args
+> (back to the bright v44 set) and replaces hakios-small
+> with the 489-job fix10 image (peridot-proven stable
+> SpringBoard; swaplog/bigstack kept, sb_layers diagnostic
+> not in this image), log capture 5 minutes, no auto
 > reboot; result pending. Full history is in
 > [`STATUS.md`](STATUS.md). Nothing in this repository is a
 > finished iOS installer. Do not expect a Home Screen yet.
@@ -155,8 +161,10 @@ in [`STATUS.md`](STATUS.md); summary in
   Apple logo and SpringBoard, but no swap/present/
   flip/vsync lines appeared (frame not presented) and
   passd crash-looped (13 crashes). v43 added fix11 diagnostics (swap never called); v44 ca_vbl
-  took effect but still no present; v45 combines ca_vbl with
-  soft backlight; proof pending.
+  took effect but still no present; v45 combined ca_vbl with
+  soft backlight and SpringBoard SIGBUS crash-looped
+  (16 crashes); v46 drops soft backlight and uses the
+  489-job fix10 hakios-small image; proof pending.
 - ❌ iPhone 18 Pro Max (`iPhone19,7`) identity — no DeviceTree/IPSW
   identity for it is available here, so no fake identity is used.
   Current known profile work is based on `iPhone12,1`.
@@ -193,7 +201,7 @@ a tester, the flow is:
    (`canoe`) and bootloader unlocked state, and only then RAM-boots.
    If anything mismatches, it stops and sends nothing.
 4. Keep USB connected for the whole run (system upload +
-   5 minutes of log capture in v45), record the screen
+   5 minutes of log capture in v46), record the screen
    (photo/video), and send `probe-log.txt`, `loader-log.txt`
    and `log.txt` with the result. The script does not
    auto-reboot at the end.
@@ -258,7 +266,7 @@ CHANGELOG.md         Probe-by-probe summary
 CONTRIBUTING.md      Contribution + evidence rules
 REFS.md              Hardware / reference notes
 .github/             Issue & PR templates, CI checks
-probe-v45/           Current probe launcher script + bootargs
+probe-v46/           Current probe launcher script + bootargs
                      (scripts only; older probe folders are removed
                      at every update — history is in STATUS/CHANGELOG)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source

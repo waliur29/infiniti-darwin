@@ -1,5 +1,24 @@
 # Changelog
 
+## v46 probe (2026-12-18)
+- v45 result: dim Apple logo stuck (owner report),
+  capture complete 20/20. Regression: SpringBoard
+  SIGBUS crash-looped (16 crashes, same pc, signal 10
+  x176 across daemons; v42-v44 had zero SpringBoard
+  crashes), so no frame could be presented; swaplog
+  armed, no swap/present calls, sb_layers never fired.
+  The ca_vbl + soft-backlight combination is the only
+  change from stable v44.
+- v46 fix (small patch into the v45 folder, hash-verified
+  apply script, no auto reboot): soft-backlight args
+  removed (bright v44 bootargs set) and hakios-small
+  replaced with the 489-job fix10 image — peridot proved
+  that job set keeps SpringBoard alive (fix6/fix7) while
+  the 512-job fix11 image carries the SIGBUS-prone extra
+  23 jobs; swaplog/bigstack diagnostics kept, sb_layers
+  not in this image. Same kernel/system chunks, 20x15s
+  capture. Result pending.
+
 ## v45 probe (2026-12-18)
 - v44 result: bright Apple logo again (owner report),
   capture complete 20/20. `ca_vbl=1` took effect
