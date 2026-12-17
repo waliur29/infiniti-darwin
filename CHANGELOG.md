@@ -1,5 +1,18 @@
 # Changelog
 
+## v28 probe (2026-12-18)
+- v27 result: video frame-checked — stripes, early-DXE 5 white
+  blocks, cyan 8 (Calibration/Vcs done), white 1, black from
+  ~3.5 s; checkpoint 2 never seen, loader never launched.
+  probe-log hash OK, canoe, unlocked yes, Booting OKAY, no
+  fastboot/adb to t+55s (log ends there). Stock-position ClockDxe
+  hangs or gates the display before the loader starts; which one
+  is unknown.
+- v28 moves ClockDxe dispatch to the end of APRIORI, immediately
+  before the KingMark7 loader launch (after SPMI/PMIC, Display,
+  UsbInit). Screen may go black after the full marker rows; the
+  240 s PC poll is the evidence. Result on device pending.
+
 ## v27 probe (2026-12-18)
 - v26 result: green+3, loader stage 6, cyan 2, magenta 14 then 16
   (cap: handle_event returned >=32768 times, all NoEvent), no

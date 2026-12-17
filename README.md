@@ -18,8 +18,10 @@ flashing, no wipe, Android stays untouched.
 > t+80s); probe v26 (host-side USB drivers no longer
 > dispatched) showed the same NoEvent spin (cyan 2, magenta 16 cap
 > = >=32768 returns, no yellow event row, red exception line);
-> probe **v27** restores ClockDxe dispatch (skipped since v13) so
-> the USB PHY/controller clocks can come up, result pending. Nothing in
+> probe v27 restored ClockDxe dispatch in its stock position and
+> stopped there (cyan 8, black ~3.5 s, loader never launched, no
+> fastboot to t+55s); probe **v28** dispatches ClockDxe at the end
+> of APRIORI, right before the loader launch, result pending. Nothing in
 > this repository is a finished iOS installer. Do not expect a Home
 > Screen yet.
 
@@ -171,7 +173,8 @@ probe-v23/           Same, v23
 probe-v24/           Same, v24
 probe-v25/           Same, v25
 probe-v26/           Same, v26
-probe-v27/           Same, v27 (current)
+probe-v27/           Same, v27
+probe-v28/           Same, v28 (current)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source
 infiniti-ramboot-probe/board/   Board DTS files
 windows-extract/     Firmware extract scripts (run on your own device)

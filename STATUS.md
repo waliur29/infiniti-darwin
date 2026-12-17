@@ -496,3 +496,24 @@ flashed, wiped or repartitioned.
   SHA256SUMS verified after extraction, compatibility check
   present, 240 s poll. Whether xnuloader fastboot appears on the
   PC is unknown; no flash/wipe.
+
+## Probe v27 result + v28 late ClockDxe dispatch (2026-12-18)
+- v27 video (7.5 s, frame-checked): full stripes, early-DXE 5 white
+  blocks, cyan sub-stage 8 (Calibration/Vcs done), bottom white 1
+  (checkpoint 1), black from ~3.5 s to the end. Checkpoint 2
+  (clock done) never appeared; the loader never launched.
+- v27 probe-log: hash OK, product canoe, unlocked yes,
+  Booting OKAY; no fastboot/adb on the PC to t+55s (log ends
+  there, poll incomplete). xnuloader fastboot did not appear.
+- Diagnosis: stock-position ClockDxe hangs or gates display
+  clocks before anything else runs (same stop as v12); which one
+  is unknown, but the loader never starts either way, so no USB
+  enumeration. Our package defect.
+- v28: ClockDxe APRIORI dispatch moved to the very end, right
+  before KingMark7 (after SPMI/PMIC, DisplayDxe, UsbInitDxe).
+  Loader unchanged (sha256
+  `d137436ad12b90556e81e62fe3bcc6673a31c9622b0169f861709f1ffa5acc90`);
+  UEFI build Success, img sha256 `ea526d7d4030828f1d094c4eca8524e4dbe94003f1aff0b67fcc47b0d4d2210b`, header v3.
+  Screen may go black after the full marker rows; the 240 s PC
+  poll is the evidence. If ClockDxe still hangs, last visible
+  markers are the white checkpoint rows, not the v27 cyan-8 stop.
