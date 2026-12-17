@@ -820,3 +820,47 @@ flashed, wiped or repartitioned.
   SHA256SUMS verified after extraction, compatibility
   check, RAM-only. Whether the kernel enters and clears
   the v34 panic is unknown; no flash/wipe.
+
+## Probe v37 result + v38 platform diagnostic (2026-12-18)
+- v37 photo: green+3, loader stage 6, cyan sub-stage 4,
+  magenta 16 (cap), yellow 3 — same markers as v34-v36.
+- v37 probe-log: hash OK, canoe, unlocked yes, Booting
+  OKAY; xnuloader at t+35s, payload staged, `oem run`
+  OKAY; log capture identical (2361 bytes) all 20 times.
+- v37 log.txt: kernel loaded and entered on core 0
+  (cmdline `cpus=6 bootcpu=0`, loader listed core 0 only),
+  then early panic "Invalid kernel stack pointer"
+  (ESR 0x96000010, FAR base+0x30), same as v34. No
+  userspace/launchd/Home Screen.
+- Comparison: recovered from v35/v36 (kernel never
+  started) back to the v34 position (kernel entry + early
+  panic). bootcpu=0 works; the panic is not a core-choice
+  problem.
+- Root cause found by disassembling the faulting PC in
+  the shipped kernel: it is the PL011 UART init
+  (UARTCR +0x30 writes 0x300, UARTLCR_H +0x2c = 0x70,
+  UARTCR = 0x301; neighbouring functions are PL011
+  transmit-ready/data). Panic x1=0x09000000 is the
+  qemu-virt profile's PL011 phys address, and the
+  cmdline carried `serial=3` (only added when the
+  selected profile has a UART; infiniti has none). The
+  loader selects its board profile by matching the GOP
+  framebuffer base against board fb-base (infiniti
+  0xfc800000); apparently no match on this phone, so it
+  fell back to qemu-virt (io 0x08000000, GIC
+  0x08000000/0x080a0000, UART 0x09000000) — wrong
+  GIC/UART/io window for SM8850. Our board-config
+  defect. The real GOP framebuffer base is unknown
+  (loader-log.txt was not sent with v37).
+- v38: same proven v33 image, same kernel, same
+  bootargs; short diagnostic script that reads the
+  loader log after xnuloader appears, copies the
+  `display ... at ...` and `platform ...` lines into
+  probe-log.txt, and stops before `oem run` unless the
+  platform is infiniti (then it continues like v37).
+  Package zip sha256
+  `8dc654f73c92f5028f8822643ed1752d4ec881ed83d04f7a4dc6c6ac32b53ead`,
+  SHA256SUMS verified after extraction, img header v3,
+  compatibility check, RAM-only. Whether the GOP base
+  differs from 0xfc800000 is unknown until the log
+  arrives; no flash/wipe.

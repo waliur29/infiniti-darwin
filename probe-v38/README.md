@@ -1,4 +1,32 @@
-# OnePlus 15 RAM boot probe v37 — PRIVATE
+# OnePlus 15 RAM boot probe v38 — PRIVATE
+
+## v38 next step: platform diagnostic (short)
+
+- v37 result: xnuloader at t+35s, payload staged, `oem run`
+  OKAY, kernel entered on core 0 (`cpus=6 bootcpu=0`), then
+  the same early panic as v34 ("Invalid kernel stack
+  pointer", ESR 0x96000010). Photo markers unchanged
+  (green+3, stage 6, cyan 4, magenta 16, yellow 3). No
+  userspace.
+- Root cause found in the log: the fault is the kernel's
+  PL011 UART init writing UARTCR (+0x30, values
+  0x300/0x70/0x301) at phys 0x09000000 — the QEMU-virt
+  platform's UART (x1=0x9000000 in the panic registers,
+  `serial=3` in the cmdline). The loader picks its board
+  profile by matching the GOP framebuffer base against the
+  board fb-base (infiniti: 0xfc800000); it apparently did
+  not match on this phone, so the loader fell back to the
+  qemu-virt profile (wrong GIC/UART/io window). Our
+  board-config defect.
+- v38: same proven v33 image, same kernel, same bootargs.
+  The script reads the loader log after xnuloader appears,
+  copies the `display ... at ...` and `platform ...` lines
+  into probe-log.txt, and stops before `oem run` unless
+  the platform is infiniti. Short run (~1 minute). That
+  gives the real GOP framebuffer base to fix the profile.
+- RAM-only, compatibility check first, nothing
+  flashed/wiped.
+
 
 ## v37 next step: bootargs only
 

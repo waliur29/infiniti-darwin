@@ -19,9 +19,16 @@ flashing, no wipe, Android stays untouched.
 > cores (DTB cpu@10000/10100). Probe v36 (`cpus=6 bootcpu=5`)
 > failed the same way — core 5 also never started (PSCI
 > error 2), so secondary-core PSCI start fails generally.
-> Probe **v37** keeps the same proven image/kernel and changes
-> only bootargs to `cpus=6 bootcpu=0` (kernel on the
-> already-running core 0); on-device result pending. Full probe-by-probe history is in
+> Probe v37 (`cpus=6 bootcpu=0`) entered the kernel on
+> core 0, then hit the same early panic as v34. The fault
+> is the kernel's PL011 UART init at phys 0x09000000 — the
+> **qemu-virt** profile's UART: the loader matches the GOP
+> framebuffer base against the board fb-base (infiniti
+> 0xfc800000), apparently got no match, and fell back to
+> qemu-virt (wrong GIC/UART/io window). Probe **v38** is a
+> short diagnostic that captures the loader log's
+> display/platform lines and stops before `oem run` unless
+> the platform is infiniti; on-device result pending. Full probe-by-probe history is in
 > [`STATUS.md`](STATUS.md). Nothing in this repository is a
 > finished iOS installer. Do not expect a Home Screen yet.
 
@@ -82,14 +89,23 @@ in [`STATUS.md`](STATUS.md); summary in
 - ✅ Kernel payload staging and `oem run` (v34): payload staged to
   xnuloader, Darwin kernel entered, then early panic
   ("Invalid kernel stack pointer", `cpus=1`); no userspace.
-- 🔧 v36 built: same image/kernel, bootargs `cpus=6 bootcpu=5`
-  after v35 showed the prime-core MPIDR mapping defect
-  ("PSCI error 2" on core 7). **On-device result pending.**
+- ✅ Kernel entry on the already-running core 0 (v37,
+  `cpus=6 bootcpu=0`), after v35/v36 showed secondary-core
+  PSCI start failing ("PSCI error 2" on cores 7 and 5).
+  Early panic remains — root cause identified as the
+  loader's qemu-virt profile fallback (PL011 UART init at
+  0x09000000); v38 diagnostic built, result pending.
 
 ## What is still missing
 
 - ❌ XNU kernel boot past early panic, iOS userspace,
   SpringBoard/Home Screen.
+- ❌ Correct loader board-profile selection: GOP
+  framebuffer base apparently does not match infiniti
+  fb-base 0xfc800000, so the loader falls back to
+  qemu-virt (wrong GIC/UART/io window) and the kernel
+  panics in PL011 UART init. Real GOP base being captured
+  by the v38 diagnostic.
 - ❌ Prime-core (cpu@10000/10100) MPIDR mapping in the loader/
   board config — needs a loader/board rebuild with an explicit
   MPIDR list.

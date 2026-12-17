@@ -1,5 +1,23 @@
 # Changelog
 
+## v38 probe (2026-12-18)
+- v37 result: xnuloader t+35s, payload staged, `oem run`
+  OKAY; kernel entered on core 0 (`cpus=6 bootcpu=0`),
+  then early panic "Invalid kernel stack pointer"
+  (ESR 0x96000010, FAR +0x30), same as v34. Photo markers
+  unchanged. No userspace.
+- Cause: fault is PL011 UART init (UARTCR writes
+  0x300/0x70/0x301) at phys 0x09000000 — the qemu-virt
+  profile's UART. The loader matches the GOP framebuffer
+  base against board fb-base (infiniti 0xfc800000); no
+  match means qemu-virt fallback (wrong GIC/UART/io).
+  Our board-config defect.
+- v38: same image/kernel/bootargs; script captures the
+  loader log's display/platform lines into probe-log.txt
+  and stops before `oem run` unless platform is infiniti.
+  Result pending.
+
+
 ## v37 probe (2026-12-18)
 - v36 result: xnuloader t+35s, payload staged, `oem run`
   OKAY; core 5 did not start, PSCI error 2 (same as core 7

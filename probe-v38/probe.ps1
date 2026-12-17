@@ -1,13 +1,19 @@
-# OnePlus 15 (infiniti) RAM boot probe v37 - PRIVATE. Nothing flashed/wiped.
-# v33 proved USB enumeration (xnuloader from t+35s). v34 (cpus=1):
-# kernel entered, early panic 'Invalid kernel stack pointer'.
-# v35 (bootcpu=7) and v36 (bootcpu=5): secondary core never started,
-# PSCI error 2 both times - the loader's PSCI CPU_ON path fails for
-# secondary cores on this firmware, not just the prime-core MPIDR.
-# v37 keeps the same image/kernel, only bootargs change to
-# cpus=6 bootcpu=0: kernel runs on the already-running core 0, so
-# no loader PSCI start is needed, while cpus=6 still tells the
-# kernel the small-core topology (vs cpus=1 in v34).
+# OnePlus 15 (infiniti) RAM boot probe v38 - PRIVATE. Nothing flashed/wiped.
+# v37 (cpus=6 bootcpu=0): kernel entered on core 0, then the same
+# early panic as v34. Log analysis: the fault is the kernel's PL011
+# UART init writing UARTCR at phys 0x09000000 - the QEMU-virt
+# platform's UART. The loader picks its board profile by matching
+# the GOP framebuffer base against board fb-base (infiniti:
+# 0xfc800000); on this phone it apparently did not match, so the
+# loader fell back to the qemu-virt profile (wrong GIC/UART/io
+# window, serial=3 in the cmdline). Our board-config defect.
+# v38 is a short diagnostic: same proven image/kernel/bootargs,
+# but after xnuloader appears it reads the loader log, copies the
+# 'display ... at ...' and 'platform ...' lines into probe-log.txt,
+# and STOPS before oem run unless the platform is infiniti. That
+# gives the real GOP framebuffer base to fix the board profile.
+# If the platform is infiniti, it continues with the full kernel
+# run exactly like v37.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -27,8 +33,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v37 (RAM only, no flash, no wipe)"
-Log "v37: same proven v33 UEFI/loader image and same kernel; only bootargs changed to cpus=6 bootcpu=0 (v34 cpus=1 panicked early; v35 bootcpu=7 and v36 bootcpu=5 both failed PSCI secondary-core start). After xnuloader appears this script stages a kernel-only payload and runs it, then captures oem log for 5 minutes. No ramdisk/system image in this step."
+Log "OnePlus 15 RAM boot probe v38 (RAM only, no flash, no wipe)"
+Log "v38: same proven v33 UEFI/loader image, same kernel, same bootargs cpus=6 bootcpu=0 as v37. v37 kernel entered then panicked in PL011 UART init at 0x09000000 (qemu-virt profile): the loader apparently fell back to qemu-virt because the GOP framebuffer base did not match infiniti fb-base 0xfc800000. This script reads the loader log first and stops before oem run unless platform is infiniti, so the real GOP base is captured in probe-log.txt."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {
@@ -90,6 +96,20 @@ $out = Run-Fb $fb @("-s", "xnuloader", "getvar", "result"); Log $out
 Run-Fb $fb @("-s", "xnuloader", "oem", "log") | Out-Null
 & cmd.exe /c "`"$fb`" -s xnuloader get_staged `"$(Join-Path $here 'loader-log.txt')`" 2>&1" | Out-Null
 Log "loader log saved as loader-log.txt (if supported)"
+$loaderLog = Join-Path $here "loader-log.txt"
+$platLine = ""
+if (Test-Path $loaderLog) {
+  foreach ($line in (Get-Content $loaderLog -Encoding UTF8 -ErrorAction SilentlyContinue)) {
+    if ($line -match "display .* at |platform |unknown framebuffer") { Log "loader: $line" }
+    if ($line -match "platform\s+(infiniti|peridot|qemu-virt)\s*$") { $platLine = $Matches[1] }
+  }
+}
+Log "loader platform: $platLine"
+if ($platLine -ne "infiniti") {
+  Log "STOP (diagnostic complete): loader platform is '$platLine', not infiniti - kernel NOT run (it would panic in the qemu-virt UART init like v34/v37). Send probe-log.txt + loader-log.txt + screen photo. Hold Power to force restart back to Android. Do not rerun. Nothing was flashed."
+  exit 0
+}
+Log "Platform is infiniti - continuing with the kernel run."
 
 # Kernel-only payload (XNUP): kernel + cmdline + usb. No ramdisk yet:
 # this step only proves the Darwin kernel starts on SM8850.
