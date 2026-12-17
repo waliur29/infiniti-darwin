@@ -85,7 +85,14 @@ STATIC VOID PaintStage(UINT32 C,UINTN Blocks){UINT32 *Fb=(UINT32*)(UINTN)FB_BASE
    the band now stays on the launch result.
    Band (v21, +white stage blocks, 3s each): cyan+1 = searching FV, yellow+2 = loader found,
    LoadImage attempted, green+3 = StartImage entered,
-   magenta+1 = no FV, magenta+4 = LoadImage failed or loader returned, magenta+5 = loader not in FV. */
+   magenta+1 = no FV, magenta+4 = loader returned after green+3,
+   magenta+5 = loader not in FV.
+   v30: LoadImage failure encodes the EFI_STATUS error code, since
+   v29 (SecurityStubDxe + AcpiTableDxe dispatch added) reached
+   yellow+2 then magenta+4 with green+3 never sampled - LoadImage
+   failed, but which error was unknown. magenta+6 =
+   EFI_SECURITY_VIOLATION (26), magenta+7 = EFI_ACCESS_DENIED (15),
+   magenta+8 = any other LoadImage error. */
 STATIC VOID LaunchLoader(VOID){
   EFI_HANDLE *Handles=NULL; UINTN Count=0,i; EFI_STATUS St;
   if(mLaunched) return; mLaunched=TRUE; PaintStage(0xFF00FFFF,1);
@@ -100,7 +107,10 @@ STATIC VOID LaunchLoader(VOID){
     { EFI_HANDLE Img=NULL;
       PaintStage(0xFFFFFF00,2);
       St=gBS->LoadImage(FALSE,gImageHandle,NULL,Buf,Size,&Img);
-      if(!EFI_ERROR(St)){ PaintStage(0xFF00FF00,3); gBS->StartImage(Img,NULL,NULL); }
+      if(EFI_ERROR(St)){
+        UINTN Code=(UINTN)(St & ~((EFI_STATUS)1<<(sizeof(EFI_STATUS)*8-1)));
+        PaintStage(0xFFFF00FF, Code==26?6:(Code==15?7:8)); return; }
+      PaintStage(0xFF00FF00,3); gBS->StartImage(Img,NULL,NULL);
       PaintStage(0xFFFF00FF,4); return; }
   }
   PaintStage(0xFFFF00FF,5);

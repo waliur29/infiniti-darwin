@@ -1,4 +1,4 @@
-# OnePlus 15 (infiniti) RAM boot probe v28 - PRIVATE. Nothing flashed/wiped.
+# OnePlus 15 (infiniti) RAM boot probe v30 - PRIVATE. Nothing flashed/wiped.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -14,8 +14,8 @@ function Run-Fb($fb, $fbArgs) {
   return ($out | Out-String).Trim()
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v28 (RAM only, no flash, no wipe)"
-Log "v28: v27 video showed stripes + cyan 8 (Calibration/Vcs done) + white 1, then black at ~3.5s; checkpoint 2 never seen and probe-log saw no fastboot/adb to t+55s (log ends there). Stock-position ClockDxe hangs or gates the display before the loader launches. v28 dispatches ClockDxe at the very end of APRIORI, right before the loader launch, after SPMI/PMIC/Display/UsbInit. Screen may go black after the full marker rows: the PC poll below is the evidence - xnuloader fastboot appearing means USB enumeration works. Wait the full 240s poll. Video/photo + probe-log.txt."
+Log "OnePlus 15 RAM boot probe v30 (RAM only, no flash, no wipe)"
+Log "v30: v29 video showed white+7 connecting, cyan+1, yellow+2, then magenta+4 - green+3 never appeared, so LoadImage failed and the loader never ran; probe-log saw no fastboot/adb to t+80s. That regressed versus v26 (loader stage 6). The only v29 changes were SecurityStubDxe + AcpiTableDxe dispatch. v30 skips SecurityStubDxe again and keeps AcpiTableDxe before UsbConfigDxe, so the UsbConfig/UsbInit depex chain still dispatches. LoadImage failure now encodes the error: magenta+6 SECURITY_VIOLATION, magenta+7 ACCESS_DENIED, magenta+8 other; magenta+4 = loader returned after green+3. Watch for green+3, stage 6, cyan 3 / yellow 10 and xnuloader fastboot in the poll. Wait the full 240s poll. Video/photo + probe-log.txt."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {
@@ -67,7 +67,7 @@ if ($script:LastFbExit -ne 0) {
   exit 1
 }
 Log "WATCH THE SCREEN NOW. Colour stripes accumulate; take a photo before any reboot. Count/name every stripe colour."
-Log "v28: wait full poll even if screen goes black. Video screen; note bottom band colour+blocks, top white/cyan/magenta/yellow block counts. Check PC fastboot devices after loader starts."
+Log "v30: wait full poll even if screen goes black. Video screen; note bottom band colour+blocks, top white/cyan/magenta/yellow block counts. Check PC fastboot devices after loader starts."
 Log "Polling USB/fastboot/adb for 240 seconds..."
 $adb = "C:\platform-tools\adb.exe"
 for ($t = 5; $t -le 240; $t += 5) {

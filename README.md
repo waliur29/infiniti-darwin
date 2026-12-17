@@ -22,11 +22,14 @@ flashing, no wipe, Android stays untouched.
 > stopped there (cyan 8, black ~3.5 s, loader never launched, no
 > fastboot to t+55s); probe v28 dispatched ClockDxe at the end
 > of APRIORI and stopped at checkpoint 6 (black ~13.5 s, loader
-> never launched, no fastboot to t+70s); probe **v29** skips
-> ClockDxe again and dispatches AcpiTableDxe before UsbConfigDxe
-> (UsbConfigDxe's depex needs the ACPI SDT protocol, so
-> UsbConfigDxe/UsbInitDxe likely never dispatched before) plus
-> SecurityStubDxe, result pending. Nothing in
+> never launched, no fastboot to t+70s); probe v29 dispatched
+> AcpiTableDxe before UsbConfigDxe (UsbConfigDxe's depex needs
+> the ACPI SDT protocol, so UsbConfigDxe/UsbInitDxe likely never
+> dispatched before) plus SecurityStubDxe, but regressed:
+> white+7, cyan+1, yellow+2, then magenta+4 — LoadImage failed
+> and the loader never ran (no fastboot to t+80s). Probe **v30**
+> skips SecurityStubDxe again, keeps AcpiTableDxe, and encodes
+> LoadImage errors in the band (magenta+6/+7/+8), result pending. Nothing in
 > this repository is a finished iOS installer. Do not expect a Home
 > Screen yet.
 
@@ -145,8 +148,11 @@ that matter most in recent probes:
 | cyan + 1 white block | Searching firmware volume for loader |
 | yellow + 2 | Loader found / LoadImage |
 | green + 3 | StartImage — loader entered |
-| magenta + 4 | Launch failed, or loader returned |
+| magenta + 4 | Loader returned after green + 3 |
 | magenta + 5 | Loader not found in firmware volume |
+| magenta + 6 | LoadImage failed: EFI_SECURITY_VIOLATION |
+| magenta + 7 | LoadImage failed: EFI_ACCESS_DENIED |
+| magenta + 8 | LoadImage failed: other error |
 
 **Top white blocks (inside the loader):**
 
@@ -171,16 +177,9 @@ CHANGELOG.md         Probe-by-probe summary
 CONTRIBUTING.md      Contribution + evidence rules
 REFS.md              Hardware / reference notes
 .github/             Issue & PR templates, CI checks
-probe-v20/           Launcher script + README/changelog (scripts only)
-probe-v21/           Same, v21
-probe-v22/           Same, v22
-probe-v23/           Same, v23
-probe-v24/           Same, v24
-probe-v25/           Same, v25
-probe-v26/           Same, v26
-probe-v27/           Same, v27
-probe-v28/           Same, v28
-probe-v29/           Same, v29 (current)
+probe-v30/           Current probe launcher script + README/changelog
+                     (scripts only; older probe folders are removed
+                     at every update — history is in STATUS/CHANGELOG)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source
 infiniti-ramboot-probe/board/   Board DTS files
 windows-extract/     Firmware extract scripts (run on your own device)
@@ -226,6 +225,12 @@ git merge upstream/main   # or: git rebase upstream/main
 - Claim progress only from build logs, device logs, photos or
   video; mark unproven behaviour as unknown.
 - Update `STATUS.md` and `CHANGELOG.md` with every probe result.
+- Clean up the repository at **every** update: remove duplicate,
+  stale or superseded files (old probe doc folders, temporary or
+  unused files, build artifacts) in the same push, keeping only
+  the current probe docs, needed source, build scripts, CI,
+  templates and board config. Never delete needed source/docs on
+  suspicion, and keep README/STATUS links working.
 - Never commit firmware, IPSW/system images, private packages,
   binaries, tokens, credentials, personal files or probe logs.
 - See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the full rules.

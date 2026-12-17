@@ -555,3 +555,45 @@ flashed, wiped or repartitioned.
   SHA256SUMS verified after extraction, compatibility check
   present, 240 s poll. Whether xnuloader fastboot appears on the
   PC is unknown; no flash/wipe.
+
+## Probe v29 result + v30 SecurityStub skip (2026-12-18)
+- v29 video (32.6 s, frame-checked): full stripes, early-DXE 5
+  white blocks, bottom band white+7 (connecting USB handles)
+  ~13 s, cyan+1 ~16 s, yellow+2 ~19 s, then magenta+4 from ~22 s
+  to the end. Green+3 (StartImage) never appeared; each band
+  stalls 3 s in KingMark7, so green would have been sampled:
+  LoadImage failed and the loader never ran. No loader stage row,
+  no cyan 3 host-connected.
+- v29 probe-log: hash OK, product `canoe`, unlocked yes,
+  `Booting OKAY`; no fastboot/adb on the PC to t+80s (log ends
+  there, poll incomplete). xnuloader fastboot did not appear.
+- Comparison: regressed versus v26 (green+3, loader stage 6,
+  cyan 2, magenta 16 cap, full 240 s poll). The only APRIORI
+  changes from v26 were SecurityStubDxe dispatch restored and
+  AcpiTableDxe dispatch added before UsbConfigDxe. Which one
+  breaks LoadImage is unknown; the exact EFI_STATUS was not
+  recorded (magenta+4 covered both LoadImage failure and loader
+  return). Our package defect.
+- v30: SecurityStubDxe dispatch skipped again (LoadImage worked
+  without it in v13-v26); AcpiTableDxe dispatch kept before
+  UsbConfigDxe so the UsbConfig/UsbInit depex chain still
+  dispatches. KingMark7 now encodes LoadImage errors:
+  magenta+6 = EFI_SECURITY_VIOLATION, magenta+7 =
+  EFI_ACCESS_DENIED, magenta+8 = other; magenta+4 = loader
+  returned after green+3. Loader unchanged (sha256
+  `d137436ad12b90556e81e62fe3bcc6673a31c9622b0169f861709f1ffa5acc90`);
+  UEFI build Success, img sha256
+  `be0d1454f1d700e8a3529624bc8046aeaeb3097ec17b91255297bc36fe86293e`,
+  header v3. APRIORI order verified in source: AcpiTable <
+  UsbConfig < UsbInit < KingMark7; SecurityStubDxe and ClockDxe
+  not dispatched.
+- Repository cleanup (owner instruction, every update): old
+  probe-v20..probe-v29 doc folders and the stale
+  infiniti-ramboot-probe launcher scripts removed from GitHub;
+  only the current probe-v30 docs are kept. History stays in
+  STATUS.md/CHANGELOG.md.
+- Package v30 zip sha256
+  `6267279a5978a5ee6937de88e1d5e72a8b50a9eba02a2e3b584c97bf5c137e63`,
+  SHA256SUMS verified after extraction, compatibility check
+  present, 240 s poll. Whether xnuloader fastboot appears on the
+  PC is unknown; no flash/wipe.

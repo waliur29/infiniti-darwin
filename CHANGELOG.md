@@ -1,5 +1,17 @@
 # Changelog
 
+## v30 probe (2026-12-18)
+- v29 result: video frame-checked — white+7 connecting, cyan+1,
+  yellow+2, then magenta+4; green+3 never appeared, so LoadImage
+  failed and the loader never ran; no fastboot/adb to t+80s.
+  Regressed versus v26 (loader stage 6). Only changes from v26
+  were SecurityStubDxe + AcpiTableDxe dispatch; which breaks
+  LoadImage is unknown, exact EFI_STATUS not recorded.
+- v30 skips SecurityStubDxe dispatch again, keeps AcpiTableDxe
+  before UsbConfigDxe, and KingMark7 encodes LoadImage errors
+  (magenta+6 SECURITY_VIOLATION, +7 ACCESS_DENIED, +8 other).
+  Result on device pending.
+
 ## v29 probe (2026-12-18)
 - v28 result: video frame-checked — stripes, early-DXE 5 white
   blocks, cyan 8 at ~6 s, bottom white 6 (KingMark6) from ~7 s,

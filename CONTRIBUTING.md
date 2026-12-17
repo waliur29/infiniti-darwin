@@ -11,3 +11,11 @@
   all fixes together, SHA256SUMS verified after zip extraction,
   script dry-checked. RAM-only unless explicitly approved otherwise.
 - Update `STATUS.md` and `CHANGELOG.md` with every probe result.
+- Repository cleanup is part of **every** update: audit the full
+  file tree in the same push and remove duplicate, stale or
+  superseded files (old probe doc folders, temporary/unused
+  files, build artifacts). Keep README/STATUS/CHANGELOG/
+  CONTRIBUTING, needed source, build scripts, CI, templates,
+  board config and the current probe docs. When in doubt, keep
+  the file; never break README/STATUS links. Verify the tree
+  with a read-back after pushing.
