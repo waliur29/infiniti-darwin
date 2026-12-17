@@ -6,51 +6,21 @@ Gen 5 **SM8850 / canoe**) via UEFI and the HackiOS loader — no
 flashing, no wipe, Android stays untouched.
 
 > **⚠️ Experimental — iOS does not boot yet.**
-> On real hardware, UEFI now runs, DXE drivers dispatch, and the
-> HackiOS loader starts, parses its payload and starts USB
-> (probe v23, photo + log evidence: stage 6, cyan sub-stage 2),
-> but the PC does not see the xnuloader fastboot device yet and a
-> fault follows before host-connected. Probe v24 (connect every
-> controller) regressed on device (stage 6, cyan row gone, no
-> fastboot to t+165s); probe v25 (connect only USB handles) showed
-> the event loop spinning >=128 NoEvents with no host-connected
-> (cyan 2, magenta 8 cap, red exception line, no fastboot to
-> t+80s); probe v26 (host-side USB drivers no longer
-> dispatched) showed the same NoEvent spin (cyan 2, magenta 16 cap
-> = >=32768 returns, no yellow event row, red exception line);
-> probe v27 restored ClockDxe dispatch in its stock position and
-> stopped there (cyan 8, black ~3.5 s, loader never launched, no
-> fastboot to t+55s); probe v28 dispatched ClockDxe at the end
-> of APRIORI and stopped at checkpoint 6 (black ~13.5 s, loader
-> never launched, no fastboot to t+70s); probe v29 dispatched
-> AcpiTableDxe before UsbConfigDxe (UsbConfigDxe's depex needs
-> the ACPI SDT protocol, so UsbConfigDxe/UsbInitDxe likely never
-> dispatched before) plus SecurityStubDxe, but regressed:
-> white+7, cyan+1, yellow+2, then magenta+4 — LoadImage failed
-> and the loader never ran (no fastboot to t+80s); probe v30
-> skipped SecurityStubDxe again and recovered to the v26
-> position (green+3, stage 6, cyan 2, magenta 16 cap, no
-> fastboot to t+130s); probe v31 installed an allow-all
-> Security arch protocol early (UsbfnDwc3Dxe's depex needs it;
-> stock SecurityStubDxe breaks LoadImage via Security2
-> deferral) and was identical to v26/v30 (green+3, stage 6,
-> cyan 2, magenta 16 cap, no fastboot to t+120s); probe v32
-> installed a stub no-op Clock protocol at KingMark5 and
-> regressed (bottom band white 5, loader never launched, no
-> fastboot to t+90s — SPIDxe/HSUartDxe/DisplayDxe also reference
-> the Clock protocol and the stub can hang the first consumer).
-> Probe **v33** installs the stub at KingMark6, dispatches
-> UsbConfigDxe right after it and skips CPRDxe — and **USB
-> enumeration worked**: cyan 3 (host connected), yellow 10
-> (connected event), and `xnuloader` fastboot on the PC from
-> t+35s (photo + probe-log evidence). Probe **v34** kept that
-> image and stages a kernel-only payload to xnuloader
-> (`oem run`, `cpus=1`, log capture): the kernel entered, then
-> early-panicked ("Invalid kernel stack pointer"). Probe **v35**
-> keeps the same image/kernel and changes only bootargs to
-> `cpus=8 bootcpu=7`, result pending. Nothing in
-> this repository is a finished iOS installer. Do not expect a Home
-> Screen yet.
+> On real hardware, UEFI runs, DXE drivers dispatch, the HackiOS
+> loader starts and **USB enumeration works**: probe v33 reached
+> cyan 3 (host connected) and yellow 10 (connected event), with
+> `xnuloader` fastboot on the PC from t+35s (photo + probe-log
+> evidence). Probe v34 staged a kernel-only payload to xnuloader
+> and ran `oem run` (`cpus=1`): the Darwin kernel entered, then
+> early-panicked ("Invalid kernel stack pointer"); no userspace.
+> Probe v35 (`cpus=8 bootcpu=7`) regressed diagnostically: core 7
+> never started ("PSCI error 2") because the board config's
+> core-shift mapping computes an invalid MPIDR for the prime
+> cores (DTB cpu@10000/10100). Probe **v36** keeps the same proven
+> image/kernel and changes only bootargs to `cpus=6 bootcpu=5`;
+> on-device result pending. Full probe-by-probe history is in
+> [`STATUS.md`](STATUS.md). Nothing in this repository is a
+> finished iOS installer. Do not expect a Home Screen yet.
 
 ![Status](https://img.shields.io/badge/status-experimental-orange)
 ![iOS boot](https://img.shields.io/badge/iOS%20boot-not%20yet-red)
@@ -100,18 +70,26 @@ in [`STATUS.md`](STATUS.md); summary in
 - ✅ Loader entry, GOP/platform detection and watchdog stage
   reached on device (v21: green band + 3, loader stage 3).
 - ✅ Payload parse and USB start reached on device (v22: loader
-  stage 6 after the 64 MB XNU Payload reservation fix), followed
-  by a fault; the PC never saw a fastboot device (log to t+115s).
-- 🔧 v23 fix built: `UsbInitDxe` was in the firmware volume but
-  never dispatched (not in APRIORI), so the USB PHY/controller was
-  never initialised. v23 dispatches it and adds USB sub-stage
-  markers. **On-device result pending.**
+  stage 6 after the 64 MB XNU Payload reservation fix).
+- ✅ **USB enumeration on the PC** (v33): cyan 3 (host connected),
+  yellow 10 (connected event), `xnuloader` fastboot from t+35s.
+  The fix was installing the stub Clock protocol at KingMark6 and
+  dispatching UsbConfigDxe right after it, so the USB config
+  chain could dispatch.
+- ✅ Kernel payload staging and `oem run` (v34): payload staged to
+  xnuloader, Darwin kernel entered, then early panic
+  ("Invalid kernel stack pointer", `cpus=1`); no userspace.
+- 🔧 v36 built: same image/kernel, bootargs `cpus=6 bootcpu=5`
+  after v35 showed the prime-core MPIDR mapping defect
+  ("PSCI error 2" on core 7). **On-device result pending.**
 
 ## What is still missing
 
-- ❌ USB enumeration on the PC (xnuloader fastboot) confirmation —
-  waiting on the v23 device result.
-- ❌ XNU kernel boot, iOS userspace, SpringBoard/Home Screen.
+- ❌ XNU kernel boot past early panic, iOS userspace,
+  SpringBoard/Home Screen.
+- ❌ Prime-core (cpu@10000/10100) MPIDR mapping in the loader/
+  board config — needs a loader/board rebuild with an explicit
+  MPIDR list.
 - ❌ iPhone 18 Pro Max (`iPhone19,7`) identity — no DeviceTree/IPSW
   identity for it is available here, so no fake identity is used.
   Current known profile work is based on `iPhone12,1`.
@@ -147,8 +125,9 @@ a tester, the flow is:
 3. Run `1-probe.cmd`. It verifies SHA256 hashes, checks product
    (`canoe`) and bootloader unlocked state, and only then RAM-boots.
    If anything mismatches, it stops and sends nothing.
-4. Wait the full poll (240 s), record the screen (photo/video), and
-   send `probe-log.txt` with the result.
+4. Keep USB connected for the whole run, record the screen
+   (photo/video), and send `probe-log.txt`, `loader-log.txt` and
+   `log.txt` with the result.
 5. Stuck screen? Hold Power to force-restart back to Android.
 
 The future public installer will keep this shape: compatibility
@@ -272,7 +251,7 @@ git merge upstream/main   # or: git rebase upstream/main
 | Green band + 3, top blocks = 3 | Loader reached watchdog; payload parse not confirmed (this was v21) |
 | Red line through stage row | Loader exception/fault (v23 marker; stage blocks stay visible) |
 | Cyan blocks below stage row | USB sub-stages: 1 loop, 2 handle_event, 3 connected, 4 command |
-| PC shows a fastboot device after stage 6 | xnuloader USB is alive — that is the next milestone |
+| PC shows `xnuloader` fastboot after stage 6 | USB enumeration works (proven v33) — payload staging is next |
 | Phone stuck on stripes | Hold Power to force-restart; Android returns, nothing was flashed |
 
 ## What is NOT in this repository
