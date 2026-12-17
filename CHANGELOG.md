@@ -1,12 +1,20 @@
 # Changelog
 
+## v23 probe (2026-12-17)
+- v22 result: cyan+1, yellow+2, green+3; loader stage 6 (USB
+  started) + red exception line at ~9 s; no fastboot/adb to t+115s.
+- Root cause: UsbInitDxe in the FV but not in APRIORI, never
+  dispatched, USB PHY/controller never initialised. v23 dispatches
+  it after UsbDeviceDxe; fault marker is a red line keeping stage
+  blocks visible; log flush skipped; cyan USB sub-stages.
+  Result on device pending.
+
 ## v22 probe (2026-12-17)
 - v21 result: green band+3 (StartImage), loader stage 3 (watchdog),
   no stage 4; no fastboot/adb to t+60s.
 - Root cause: UEFI memory map had no XNU Payload region at
   0xF0000000, so parse_payload faulted. v22 adds the 64MB
   reservation (redwood reference) + red exception row marker.
-  Result on device pending.
 
 ## v21 probe (2026-12-17)
 - v20 result: cyan band, magenta, repaint white2, green band, black

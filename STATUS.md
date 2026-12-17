@@ -348,9 +348,34 @@ flashed, wiped or repartitioned.
   SHA256SUMS verified after extraction, compatibility check present,
   240 s poll. Whether stage 4/5/6 and xnuloader fastboot appear is
   unknown; no flash/wipe.
-- GitHub push of the 20 safe code/docs files: 403 Resource not
-  accessible by integration; remote main head unchanged
-  `2bfc0699d065ae4585ec2b5d24629ad20bf4b819`, no new commit.
-  Installation selection and read/write permission are proven by
-  screenshot; disconnect/reconnect of the Muse GitHub connection is
-  the remaining step.
+- GitHub: the 20 safe English code/docs files were later pushed
+  with a fine-grained PAT (description/topics set, read-back
+  verified); the account was renamed to `waliur29`, so the repo is
+  now `waliur29/oneplus15-ios`.
+
+## Probe v22 result + v23 UsbInitDxe dispatch fix (2026-12-17)
+- v22 video (32.7 s, frame-checked): bottom band cyan+1 (~0-3 s),
+  yellow+2 (~4-5 s), green+3 (~6-32 s). At ~9 s the loader stage
+  row shows 6 white blocks (USB started) plus a thin red exception
+  line; unchanged to the end. Log: hash OK, canoe, unlocked yes,
+  Booting OKAY; no fastboot/adb on the PC to at least t+115s.
+- Diagnosis: payload reservation fix worked (stages 4/5/6 reached),
+  but UsbInitDxe was in the FV yet not in the APRIORI dispatch
+  list, so it never ran and the USB PHY/controller was never
+  initialised: start_ex returned success, no enumeration, fault in
+  the USB event loop. Our package defect. Exact faulting call
+  (flush_log vs handle_event) is unknown.
+- v23: UsbInitDxe dispatched after UsbDeviceDxe (oneplus-salami
+  reference order); fault marker is a red line that keeps stage
+  blocks visible; log-partition flush skipped in diagnostic
+  builds; cyan USB sub-stage blocks (1 loop, 2 handle_event,
+  3 connected, 4 command). Loader sha256
+  `6754ff8afa2b220954765f21bd63e7feff8a1b8f17c1b141304d7b3142da624f`,
+  UEFI build exit 0, 137 images verified, img sha256
+  `8de5e89700b0e49ebd25579cd0b45a66b5e789a60aa27fbfa7193d67f5191122`,
+  header v3.
+- Package v23 zip sha256
+  `74d58012a50277ab67cdd0f1994643896ba5b1ab81e5e3a191141d79aa4bec0a`,
+  SHA256SUMS verified after extraction, compatibility check
+  present, 240 s poll. Whether xnuloader fastboot appears on the
+  PC is unknown; no flash/wipe.

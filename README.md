@@ -7,8 +7,9 @@ flashing, no wipe, Android stays untouched.
 
 > **⚠️ Experimental — iOS does not boot yet.**
 > On real hardware, UEFI now runs, DXE drivers dispatch, and the
-> HackiOS loader starts and reaches its watchdog stage (probe v21,
-> photo + log evidence). Probe **v22** (payload memory reservation
+> HackiOS loader starts, parses its payload and starts USB
+> (probe v22, video + log evidence), but the PC does not see the
+> xnuloader fastboot device yet. Probe **v23** (UsbInitDxe dispatch
 > fix) is built; its on-device result is still pending. Nothing in
 > this repository is a finished iOS installer. Do not expect a Home
 > Screen yet.
@@ -60,15 +61,18 @@ in [`STATUS.md`](STATUS.md); summary in
   launched synchronously from DXE (v20–v21).
 - ✅ Loader entry, GOP/platform detection and watchdog stage
   reached on device (v21: green band + 3, loader stage 3).
-- 🔧 v22 fix built: the UEFI memory map was missing the 64 MB
-  **XNU Payload** reservation the loader reads, so payload parsing
-  faulted. v22 adds that reservation plus a red exception marker.
-  **On-device result pending.**
+- ✅ Payload parse and USB start reached on device (v22: loader
+  stage 6 after the 64 MB XNU Payload reservation fix), followed
+  by a fault; the PC never saw a fastboot device (log to t+115s).
+- 🔧 v23 fix built: `UsbInitDxe` was in the firmware volume but
+  never dispatched (not in APRIORI), so the USB PHY/controller was
+  never initialised. v23 dispatches it and adds USB sub-stage
+  markers. **On-device result pending.**
 
 ## What is still missing
 
-- ❌ Loader payload parse / USB (xnuloader fastboot) confirmation —
-  waiting on the v22 device result.
+- ❌ USB enumeration on the PC (xnuloader fastboot) confirmation —
+  waiting on the v23 device result.
 - ❌ XNU kernel boot, iOS userspace, SpringBoard/Home Screen.
 - ❌ iPhone 18 Pro Max (`iPhone19,7`) identity — no DeviceTree/IPSW
   identity for it is available here, so no fake identity is used.
@@ -153,7 +157,8 @@ REFS.md              Hardware / reference notes
 .github/             Issue & PR templates, CI checks
 probe-v20/           Launcher script + README/changelog (scripts only)
 probe-v21/           Same, v21
-probe-v22/           Same, v22 (current)
+probe-v22/           Same, v22
+probe-v23/           Same, v23 (current)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source
 infiniti-ramboot-probe/board/   Board DTS files
 windows-extract/     Firmware extract scripts (run on your own device)
@@ -211,7 +216,8 @@ git merge upstream/main   # or: git rebase upstream/main
 | Black screen, no stripes | BootShim/UEFI did not paint; save `probe-log.txt`, force-restart with Power, do not rerun blindly |
 | Stripes stop, white blocks stop increasing | Boot hung at that checkpoint — count the blocks, photograph the screen, send log + photo |
 | Green band + 3, top blocks = 3 | Loader reached watchdog; payload parse not confirmed (this was v21) |
-| Red top row | Loader exception/fault (v22 marker) |
+| Red line through stage row | Loader exception/fault (v23 marker; stage blocks stay visible) |
+| Cyan blocks below stage row | USB sub-stages: 1 loop, 2 handle_event, 3 connected, 4 command |
 | PC shows a fastboot device after stage 6 | xnuloader USB is alive — that is the next milestone |
 | Phone stuck on stripes | Hold Power to force-restart; Android returns, nothing was flashed |
 
