@@ -1,5 +1,13 @@
 # Changelog
 
+## v37 probe (2026-12-18)
+- v36 result: xnuloader t+35s, payload staged, `oem run`
+  OKAY; core 5 did not start, PSCI error 2 (same as core 7
+  in v35). Photo markers unchanged. Kernel never ran.
+- v37: same image/kernel, bootargs only — `cpus=6
+  bootcpu=0` (kernel on already-running core 0, avoiding
+  loader PSCI secondary start). Result pending.
+
 ## v36 probe (2026-12-18)
 - v35 result: payload staged, `oem run` OKAY, but core 7
   never started — "PSCI error 2" (firmware answered -2);

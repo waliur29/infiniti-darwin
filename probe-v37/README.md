@@ -1,4 +1,18 @@
-# OnePlus 15 RAM boot probe v36 — PRIVATE
+# OnePlus 15 RAM boot probe v37 — PRIVATE
+
+## v37 next step: bootargs only
+
+- v36 result: xnuloader at t+35s, payload staged, `oem run`
+  OKAY, but core 5 never started — "PSCI error 2", same as
+  core 7 in v35. Photo markers unchanged (green+3, stage 6,
+  cyan 4, magenta 16, yellow 3). Kernel never ran.
+- So the loader's PSCI secondary-core start fails generally
+  on this firmware, not only for prime-core MPIDR mapping.
+- Only change: bootargs `cpus=6 bootcpu=0` — kernel runs on
+  the already-running core 0 (no loader PSCI start needed),
+  with cpus=6 topology instead of v34's cpus=1.
+- Same proven v33 image and same kernel binary. RAM-only,
+  compatibility check first, nothing flashed/wiped.
 
 ## v35 result (proven — core 7 never started, PSCI error)
 - Photo crop-checked: green+3, loader stage 6, cyan sub-stage

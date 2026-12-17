@@ -1,5 +1,16 @@
 # Changelog
 
+## v37 probe (2026-12-18)
+- v36 result: xnuloader t+35s, payload staged, `oem run`
+  OKAY; core 5 did not start — "PSCI error 2", same as
+  core 7 in v35. Photo markers unchanged (green+3, stage
+  6, cyan 4, magenta 16, yellow 3). Kernel never ran.
+- Secondary-core PSCI start therefore fails generally,
+  not only for prime-core MPIDR mapping.
+- v37: same image/kernel, bootargs only — `cpus=6
+  bootcpu=0` (kernel on already-running core 0). Result
+  pending.
+
 ## Repository renamed (2026-12-18)
 - Repository renamed from `waliur29/oneplus15-ios` to
   `waliur29/infiniti-darwin`; old links redirect.

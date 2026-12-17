@@ -794,3 +794,29 @@ flashed, wiped or repartitioned.
   0x500 is valid under the loader mapping). Whether the
   v34 stack-pointer panic clears on core 5 is unknown;
   no flash/wipe.
+
+## Probe v36 result + v37 bootargs (2026-12-18)
+- v36 photo crop-checked: green+3, loader stage 6, cyan
+  sub-stage 4, magenta 16 (cap), yellow 3 — same markers
+  as v34/v35.
+- v36 probe-log: hash OK, canoe, unlocked yes, Booting
+  OKAY; xnuloader at t+35s, payload staged, `oem run`
+  OKAY; log capture identical (1119 bytes) all 20 times.
+- v36 log.txt: kernel loaded, cmdline `cpus=6 bootcpu=5`,
+  then "core 5 did not start: PSCI error 2". The kernel
+  never ran; no userspace.
+- Comparison: same place as v35 (kernel never started),
+  regressed versus v34 (kernel entry + early panic). New
+  evidence: secondary-core PSCI start fails for core 5 as
+  well as core 7, so it is not only the prime-core MPIDR
+  mapping — the loader's PSCI CPU_ON path fails generally
+  on this firmware (exact cause unknown).
+- v37: same proven v33 image and same kernel binary; only
+  bootargs change to `cpus=6 bootcpu=0` (kernel on the
+  already-running core 0, avoiding loader PSCI secondary
+  start, with cpus=6 topology instead of v34's cpus=1).
+  Package zip sha256
+  `60d82046d3295e6277b56ea57af178be742408e15f01300122663bd22f6800a9`,
+  SHA256SUMS verified after extraction, compatibility
+  check, RAM-only. Whether the kernel enters and clears
+  the v34 panic is unknown; no flash/wipe.

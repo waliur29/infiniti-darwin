@@ -16,9 +16,12 @@ flashing, no wipe, Android stays untouched.
 > Probe v35 (`cpus=8 bootcpu=7`) regressed diagnostically: core 7
 > never started ("PSCI error 2") because the board config's
 > core-shift mapping computes an invalid MPIDR for the prime
-> cores (DTB cpu@10000/10100). Probe **v36** keeps the same proven
-> image/kernel and changes only bootargs to `cpus=6 bootcpu=5`;
-> on-device result pending. Full probe-by-probe history is in
+> cores (DTB cpu@10000/10100). Probe v36 (`cpus=6 bootcpu=5`)
+> failed the same way — core 5 also never started (PSCI
+> error 2), so secondary-core PSCI start fails generally.
+> Probe **v37** keeps the same proven image/kernel and changes
+> only bootargs to `cpus=6 bootcpu=0` (kernel on the
+> already-running core 0); on-device result pending. Full probe-by-probe history is in
 > [`STATUS.md`](STATUS.md). Nothing in this repository is a
 > finished iOS installer. Do not expect a Home Screen yet.
 
