@@ -34,12 +34,15 @@ flashing, no wipe, Android stays untouched.
 > Security arch protocol early (UsbfnDwc3Dxe's depex needs it;
 > stock SecurityStubDxe breaks LoadImage via Security2
 > deferral) and was identical to v26/v30 (green+3, stage 6,
-> cyan 2, magenta 16 cap, no fastboot to t+120s). Probe **v32**
-> installs a stub no-op Clock protocol before the USB drivers
-> (UsbConfigDxe references the Clock protocol and installs the
-> USB config protocol UsbInitDxe needs; stock ClockDxe
-> hangs/gates the display) plus USB handle/protocol diagnostic
-> rows, result pending. Nothing in
+> cyan 2, magenta 16 cap, no fastboot to t+120s); probe v32
+> installed a stub no-op Clock protocol at KingMark5 and
+> regressed (bottom band white 5, loader never launched, no
+> fastboot to t+90s — SPIDxe/HSUartDxe/DisplayDxe also reference
+> the Clock protocol and the stub can hang the first consumer).
+> Probe **v33** installs the stub at KingMark6, dispatches
+> UsbConfigDxe right after it, skips CPRDxe, and adds orange
+> sub-checkpoints between KingMark5 and KingMark6, result
+> pending. Nothing in
 > this repository is a finished iOS installer. Do not expect a Home
 > Screen yet.
 
@@ -168,6 +171,9 @@ that matter most in recent probes:
 blue blocks = EFI_USBFN_IO handle count, yellow blocks = Qcom USB
 device protocol handle count, white 1/0 = Qcom USB config
 protocol present, green 1/0 = Clock protocol present (cap 16).
+**Orange blocks (v33):** sub-checkpoints between KingMark5 and
+KingMark6 (1 SPI/HSUart/PmicGlink, 2 UsbPwrCtrl/OplusSecurity/
+UsbfnDwc3, 3 AcpiTable/Buttons/Display/SimpleFb done).
 
 **Top white blocks (inside the loader):**
 
@@ -192,7 +198,7 @@ CHANGELOG.md         Probe-by-probe summary
 CONTRIBUTING.md      Contribution + evidence rules
 REFS.md              Hardware / reference notes
 .github/             Issue & PR templates, CI checks
-probe-v32/           Current probe launcher script + README/changelog
+probe-v33/           Current probe launcher script + README/changelog
                      (scripts only; older probe folders are removed
                      at every update — history is in STATUS/CHANGELOG)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source

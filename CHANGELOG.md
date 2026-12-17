@@ -1,5 +1,19 @@
 # Changelog
 
+## v33 probe (2026-12-18)
+- v32 result: video (11.2 s) frame-checked — bottom band white 2
+  at ~7.5 s, then white 5 (KingMark5) from ~8.5 s to the end;
+  KingMark6/7, diagnostic rows and loader never appeared;
+  probe-log hash OK, canoe, unlocked yes, Booting OKAY, no
+  fastboot/adb to t+90s. Regressed versus v31 (green+3, loader
+  stage 6): the stub Clock protocol installed at KingMark5 also
+  reaches SPIDxe/HSUartDxe/DisplayDxe, which reference the Clock
+  protocol and previously took the LocateProtocol-failed path.
+- v33 installs the stub at KingMark6, dispatches UsbConfigDxe
+  right after KingMark6, skips CPRDxe dispatch (another Clock
+  consumer), and adds orange sub-checkpoints between KingMark5
+  and KingMark6. Result on device pending.
+
 ## v32 probe (2026-12-18)
 - v31 result: photo crop-checked — green+3, loader stage 6,
   cyan 2, magenta 16 cap (NoEvent spin), red exception line, no

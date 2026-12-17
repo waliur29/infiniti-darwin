@@ -675,3 +675,42 @@ flashed, wiped or repartitioned.
   SHA256SUMS verified after extraction, compatibility check
   present, 240 s poll. Whether xnuloader fastboot appears on the
   PC is unknown; no flash/wipe.
+
+## Probe v32 result + v33 stub moved to KingMark6 (2026-12-18)
+- v32 video (11.2 s, frame-checked): full stripes, early-DXE 5
+  white blocks; bottom band white 2 at ~7.5 s, then white 5
+  (KingMark5 checkpoint) from ~8.5 s, unchanged to the end of
+  the video. KingMark6/7, the middle diagnostic rows and the
+  loader launch bands never appeared; the loader never ran.
+  (No black screen is visible inside the video itself.)
+- v32 probe-log: hash OK, product `canoe`, unlocked yes,
+  `Booting OKAY`; no fastboot/adb on the PC to t+90s (log ends
+  there, poll incomplete). xnuloader fastboot did not appear.
+- Comparison: regressed versus v31 (green+3, loader stage 6,
+  cyan 2, magenta 16 cap, no fastboot to t+120s). The only v32
+  change was the stub no-op Clock protocol installed at
+  KingMark5, before SPIDxe/HSUartDxe/PmicGlink/UsbPwrCtrl/
+  OplusSecurity/UsbfnDwc3/AcpiTable/UsbConfig/Buttons/
+  DisplayDxe. Binary check: SPIDxe, HSUartDxe and DisplayDxe
+  also reference the Clock protocol GUID (`241afae6`) and
+  previously took the LocateProtocol-failed path; a stub
+  returning EFI_SUCCESS with untouched out-parameters can hang
+  the first consumer. Exact hanging driver unknown. Our
+  package defect.
+- v33: stub Clock protocol installs at KingMark6 (after
+  DisplayDxe/SimpleFbDxe); UsbConfigDxe dispatch moves to right
+  after KingMark6 so only the USB config chain sees the stub;
+  CPRDxe dispatch skipped (its binary also references the Clock
+  protocol, not needed for RAM boot); new orange KingSubD
+  sub-checkpoints between KingMark5 and KingMark6 (1 SPI/HSUart/
+  PmicGlink, 2 UsbPwrCtrl/OplusSecurity/UsbfnDwc3, 3 AcpiTable/
+  Buttons/Display/SimpleFb). Loader unchanged (sha256
+  `d137436ad12b90556e81e62fe3bcc6673a31c9622b0169f861709f1ffa5acc90`);
+  UEFI build Success, 140 images verified, img sha256
+  `c172019d4dc85df7b33f42030e69c8a9c5b13244cfdc60eea359aa342c27ef05`,
+  header v3.
+- Package v33 zip sha256
+  `4e067f4a66962470cda9cbe455fdd3c42039a406bb76a486c48c3b122f77aeef`,
+  SHA256SUMS verified after extraction, compatibility check
+  present, 240 s poll. Whether xnuloader fastboot appears on the
+  PC is unknown; no flash/wipe.

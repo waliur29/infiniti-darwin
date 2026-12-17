@@ -68,8 +68,21 @@ STATIC VOID PaintStripes(VOID)
 #endif
 
 
-#if KING_MARK == 5
-/* v32: install a stub (no-op, always EFI_SUCCESS) Clock protocol
+#if KING_MARK == 6
+/* v33: stub moved from KingMark5 to KingMark6. v32 video: bottom
+   band white 2 -> white 5 (~8.5 s), then unchanged to the end of
+   the 11.2 s video; KingMark6/7, diagnostic rows and loader never
+   appeared, and the PC poll saw no fastboot/adb to t+90s. The
+   stub was installed at KingMark5, before SPIDxe/HSUartDxe/
+   DisplayDxe - all three binaries also reference the Clock
+   protocol and previously took the LocateProtocol-failed path;
+   a no-op stub returning EFI_SUCCESS with untouched
+   out-parameters can hang the first consumer. v33 installs it
+   at KingMark6 (after DisplayDxe/SimpleFbDxe) and dispatches
+   UsbConfigDxe after KingMark6, so only the USB config chain
+   sees the stub. CPRDxe (also a Clock consumer, not needed for
+   RAM boot) dispatch is skipped for the same reason.
+   v32: install a stub (no-op, always EFI_SUCCESS) Clock protocol
    (241afae6-885f-4f6c-a7ea-c28eab79c3e5) at KingMark5, i.e. after
    BdsDxe and before UsbPwrCtrlDxe/UsbfnDwc3Dxe/UsbConfigDxe.
    Evidence: v31 photo+log identical to v26/v30 (green+3, loader
@@ -204,7 +217,7 @@ EFI_STATUS EFIAPI KingMarkInitialize(IN EFI_HANDLE ImageHandle,
   PaintStripes();
 #endif
   PaintBand();
-#if KING_MARK == 5
+#if KING_MARK == 6
   KingInstallClockStub();
 #endif
 #if KING_MARK >= 7
