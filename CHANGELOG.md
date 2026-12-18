@@ -1,5 +1,12 @@
 # Changelog
 
+## CI fix (2026-12-18)
+- `checks/docs-and-scripts` failed because the workflow
+  still parsed `probe-v43/probe.ps1`, which repository
+  cleanup had removed. The workflow now finds the current
+  `probe-v*/probe.ps1` dynamically, so future probe
+  rotations cannot break it again.
+
 ## v47 probe (2026-12-18)
 - v46 result: white Apple logo stuck, capture 20/20,
   SpringBoard crash loop cured (zero signal 10), frame
