@@ -1170,3 +1170,33 @@ flashed, wiped or repartitioned.
   `79f565f3cef9ce4e62902a0fefb87b8ec9daa96539346df6343c19baef1cb4cd`.
   Whether SpringBoard stays alive and a frame is
   presented is unknown; no flash/wipe.
+
+## Frame-present root-cause review (2026-12-18, no v47 patch)
+- v42-v46 all stop at the Apple logo: same place on screen,
+  v45 regressed (SpringBoard SIGBUS loop), v46 result pending
+  log. No v47 patch was made: no real change was identified,
+  and rotating bootargs again would waste a run.
+- Proven from v42-v45 logs: launchd/backboardd/SpringBoard run,
+  backboardd creates two 828x1792 surfaces (iPhone12,1 profile
+  size, scaled by the driver to the 1272x2772 panel), swaplog
+  is armed in both processes, yet no swap/present call is ever
+  made; vsync notification type 5 is never requested (only
+  types 7 and 9); the sb_layers dump scheduled at 45/90 s
+  never fires; SpringBoard/backboardd main threads sit in the
+  same mach_msg idle stacks. The frame commit is never issued
+  upstream of the display driver, so panel size, backlight and
+  ca_vbl combinations cannot fix it (all were tested).
+- Both hakios-small images were tested: 512-job fix11 (v42-v44
+  stable, no frame) and 489-job fix10 (v46, pending log), so
+  the 23 removed jobs are not the blocker on this device.
+- Kernel log: "board: not one of the 4 this kernel knows" for
+  infiniti, so no phone device (display-scan/vsync source,
+  GPU, touch) is driven; peridot is a known board and shows
+  the same logo, so this is a contributing gap, not the sole
+  cause. metal=0/gpu=0: no Metal/GPU path exists yet.
+- Next real work, in order: symbolicate the SpringBoard main
+  stack from the v44 log to name what it waits for; rebuild
+  the inject diagnostic so the layers dump does not depend on
+  the blocked main queue; add infiniti to the kernel board
+  table with display-scan so a real vsync source exists.
+  Only then is a v47 test justified.

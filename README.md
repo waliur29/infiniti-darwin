@@ -6,6 +6,8 @@ Gen 5 **SM8850 / canoe**) via UEFI and the HackiOS loader — no
 flashing, no wipe, Android stays untouched.
 
 > **⚠️ Experimental — Apple logo reached, no Home Screen yet.**
+
+> **2026-12-18 root-cause review:** v42–v46 stop at the same Apple logo. Logs prove surfaces are created but no swap/present call is ever made, so no v47 patch was shipped; the next work is SpringBoard stack symbolication, a fixed layers diagnostic, and adding infiniti to the kernel board table with display-scan.
 > On real hardware, UEFI runs, DXE drivers dispatch, the HackiOS
 > loader starts and **USB enumeration works**: probe v33 reached
 > cyan 3 (host connected) and yellow 10 (connected event), with

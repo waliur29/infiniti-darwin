@@ -1,5 +1,16 @@
 # Changelog
 
+## Root-cause review (2026-12-18, no v47)
+- v42-v46 stop at the same Apple logo (v45 regressed with a
+  SpringBoard SIGBUS loop). Log review: surfaces are created
+  and swaplog is armed, but no swap/present call is ever made,
+  vsync type 5 is never requested, and the sb_layers dump
+  never fires. Both hakios-small images (512-job and 489-job)
+  were tested, and every ca_vbl/backlight combination, so no
+  v47 patch was made. Next: symbolicate the SpringBoard main
+  stack, fix the layers diagnostic, add infiniti to the
+  kernel board table with display-scan.
+
 ## v46 probe (2026-12-18)
 - v45 result: dim Apple logo stuck (owner report),
   capture complete 20/20. Regression: SpringBoard
