@@ -1,5 +1,18 @@
 # Changelog
 
+## v50 result (2026-12-18)
+- Apple logo stuck, capture 20/20, zero signal 10.
+- display-scan proved step by step: clocks on
+  (cbcr 0x8000001), GDSC powered, `display-scan: OK`
+  with timing_engine_en 0 and every timing register 0,
+  frame 59296 line 1 video 0. Scan start succeeds; the
+  panel timing engine is off / no readout timing.
+- No panel-scan calibration line, no swap/present call,
+  frame still not presented. Same place as v46/v48/v49.
+- No v51 patch yet: next is verifying SM8850 INTF
+  offsets in mainline msm and/or a wait-state diagnostic
+  naming what SpringBoard waits for.
+
 ## v50 probe (2026-12-18)
 - v49 result: Apple logo stuck, capture 20/20, log
   519433 bytes, zero signal 10, frame still not

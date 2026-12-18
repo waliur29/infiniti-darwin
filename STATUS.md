@@ -1357,3 +1357,27 @@ flashed, wiped or repartitioned.
   dad0d4fc6d8659721eee91c50ffa97895b695604d7b5517e53024ee1240a063d.
   Whether display-scan reaches OK / counters move / a
   frame is presented is unknown; no flash/wipe.
+
+## Probe v50 result — display-scan OK, timing engine off (2026-12-18)
+- v50 on device: Apple logo stuck (owner report); probe-log
+  capture complete 20/20, log 532445 bytes, platform
+  infiniti, xnuloader present throughout, zero signal 10.
+- display-scan lines now prove every step: gcc
+  disp_ahb_cbcr 0x8000001, dispcc mdss_core_gdscr
+  0xfa22f800, dispcc mdss_ahb_cbcr 0x8000001 (clocks on,
+  GDSC powered), then `display-scan: OK timing_engine_en 0
+  hsync_ctl 0 clocks_per_line 0 vsync_period 0
+  lines_per_frame 0 v_start 0 v_end 0 shown_lines 0
+  frame 59296 line 1 video 0`. display-clocks probe ran
+  and agrees. So scan start succeeds; the panel interface
+  timing engine is off and every timing register reads 0 —
+  command-mode panel with no readout timing programmed, or
+  intf offsets differ on SM8850 (unknown which).
+- No `panel scan:` calibration line and no swap/present
+  call followed; frame still not presented, no Home
+  Screen/lock screen. Same place as v46/v48/v49.
+- No v51 patch: no proven real change yet. Next real
+  path: verify SM8850 INTF register offsets against
+  mainline msm display driver, and/or inject wait-state
+  diagnostic to name what SpringBoard waits for. Another
+  bootargs rotation would not prove anything new.
