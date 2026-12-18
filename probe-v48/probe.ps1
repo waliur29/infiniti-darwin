@@ -1,4 +1,4 @@
-# OnePlus 15 (infiniti) RAM boot probe v47 - PRIVATE. Nothing flashed/wiped.
+# OnePlus 15 (infiniti) RAM boot probe v48 - PRIVATE. Nothing flashed/wiped.
 # v42 result: Apple logo; init/launchd/backboardd/SpringBoard ran,
 # 828x1792 surfaces created, no swap/present/flip/vsync lines,
 # passd crash-looped. Reboot command ACKed but phone stayed on logo;
@@ -27,8 +27,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v47 (RAM only, no flash, no wipe)"
-Log "v46: white logo stuck, SpringBoard stable (crash loop cured), frame never presented; kernel did not know infiniti board. v47 fix: rebuilt kernel with infiniti board row + SM8850 MDSS display addresses (pingpong 0x9909000 stride 0x8000 from DTB) and panel_autorefresh=1 for the command-mode panel. No auto reboot. Stops before oem run unless platform infiniti."
+Log "OnePlus 15 RAM boot probe v48 (RAM only, no flash, no wipe)"
+Log "v46: white logo stuck, SpringBoard stable (crash loop cured), frame never presented; kernel did not know infiniti board. v48 fix: rebuilt kernel with infiniti board row + SM8850 MDSS display addresses (pingpong 0x9909000 stride 0x8000 from DTB) and panel_autorefresh removed (v47 crash bisect). No auto reboot. Stops before oem run unless platform infiniti."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {

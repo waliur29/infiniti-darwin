@@ -7,7 +7,7 @@ flashing, no wipe, Android stays untouched.
 
 > **⚠️ Experimental — Apple logo reached, no Home Screen yet.**
 
-> **2026-12-18 root-cause review:** v42–v46 stop at the same Apple logo (v46 log verified: SpringBoard crash loop cured, frame still not presented). Logs prove surfaces are created but no swap/present call is ever made, v47 rebuilds the kernel with the infiniti board row and DTB MDSS pingpong addresses and enables panel_autorefresh=1 for the command-mode panel; result pending. display-scan still waits for public canoe clock offsets.
+> **2026-12-18 root-cause review:** v42–v46 stop at the same Apple logo (v46 log verified: SpringBoard crash loop cured, frame still not presented). Logs prove surfaces are created but no swap/present call is ever made, v47 kernel recognised the infiniti board but cmdpanel did nothing (panel not in command mode) and the SpringBoard crash loop returned; v48 removes panel_autorefresh to bisect the cause, result pending. display-scan still waits for public canoe clock offsets.
 > On real hardware, UEFI runs, DXE drivers dispatch, the HackiOS
 > loader starts and **USB enumeration works**: probe v33 reached
 > cyan 3 (host connected) and yellow 10 (connected event), with
@@ -268,7 +268,7 @@ CHANGELOG.md         Probe-by-probe summary
 CONTRIBUTING.md      Contribution + evidence rules
 REFS.md              Hardware / reference notes
 .github/             Issue & PR templates, CI checks
-probe-v47/           Current probe launcher script + bootargs
+probe-v48/           Current probe launcher script + bootargs
                      (scripts only; older probe folders are removed
                      at every update — history is in STATUS/CHANGELOG)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source

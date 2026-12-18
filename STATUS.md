@@ -1257,3 +1257,12 @@ flashed, wiped or repartitioned.
   5d303bc534ef9344245b770806ba4e3e17cd34a49d40e18752a9ed6f0009ec02.
   Whether the logo clears / a frame is presented is
   unknown; no flash/wipe.
+
+## Probe v47 result + v48 crash bisect (2026-12-18)
+- v47: logo stuck, capture 20/20, kernel recognises
+  infiniti board (no features listed), cmdpanel did
+  nothing (panel not left in command mode), SpringBoard
+  SIGBUS loop returned (16 crashes, signal 10 x94;
+  v46 zero), frame not presented. Regression.
+- v48 small patch: panel_autorefresh removed, rebuilt
+  kernel kept, to bisect the crash cause. Result pending.

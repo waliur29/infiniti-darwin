@@ -1,5 +1,20 @@
 # Changelog
 
+## v48 probe (2026-12-18)
+- v47 result: Apple logo stuck, capture 20/20. Kernel now
+  recognises the board (`board: infiniti ... no features
+  listed`), but cmdpanel did nothing (`no pingpong does
+  tear checks: the panel was not left in command mode`)
+  and the SpringBoard SIGBUS crash loop returned
+  (16 crashes, signal 10 x94; v46 had zero). Frame still
+  not presented. Regression versus v46.
+- v48 fix (small patch into the v47 folder, hash-verified
+  apply script, no auto reboot): remove
+  panel_autorefresh=1, keep the rebuilt infiniti kernel —
+  a bisect of the only two v47 changes. If the crash
+  clears, autorefresh caused it; if not, the kernel board
+  row did. Result pending.
+
 ## CI fix (2026-12-18)
 - `checks/docs-and-scripts` failed because the workflow
   still parsed `probe-v43/probe.ps1`, which repository
