@@ -1601,3 +1601,91 @@ flashed, wiped or repartitioned.
   stays (userspace still has to commit a frame); if
   phase-aligned vsync was the missing piece, lock/Home
   Screen may appear. Device result pending; no flash/wipe.
+
+## Probe v54 result + v55 patch (2026-12-18)
+- v54 on device: Apple logo stuck (owner report); probe-log
+  capture complete 20/20, log 568632 bytes, platform infiniti,
+  xnuloader present throughout, no panic, zero signal 10, no
+  Home Screen/lock screen. Same place on screen as v46/v48-v53.
+- **Panel scan calibration finally ran and passed:** display-scan
+  start took 101204 us, readout seen, `panel scan: OK refresh
+  every 8251 us (121 Hz), readout 6352 us, continuous 0: vsync
+  phase-aligned to the panel`; fb-state modelOk 1, periodUs 8294,
+  panel frame +1808/15 s (~120 Hz), refreshHz 60. The v53
+  deadline defect is cured and phase-aligned vsync is proven --
+  and the frame still was not committed, so it was not the
+  (only) blocker.
+- Frame still not committed: swapBegin/swapEnd stay 2 (the two
+  828x1792 surfaces at the start), swapsShown 2, layers 0x1,
+  lastSwapAgeMs 297500 at fb-state #20, swapWait 1535 -> 35895
+  (+1808/15 s = panel rate), power selector 1543 -> 35903 with
+  powerAsk 1, vsyncDelivered 766 -> 17946 (+900/15 s = 60 Hz),
+  notifyMask 0x280, callbackMask 0x200, backlight backend none,
+  level 600, shown 0, dispPower 1. freeMB 1060 -> 42 (flat after
+  fb-state #2; vmPages free 67841 -> 2749, wire ~305k pages).
+- Wait-state: backboardd[37] cpuMs 1025 -> 17668 (~1147 ms/20 s),
+  SpringBoard[32] 945 -> 8098 (~385 ms/20 s), PosterBoard[99]
+  124 -> 199 then idle (+0), launchd.darwin[1] now matched
+  (cpuMs -> 143891, +10419 ms/20 s), pids stable, main threads
+  waiting. CoreData `database or disk is full` x40; whether it
+  blocks the window server is unknown.
+- **Root cause found (our defect since v52): notification type 9
+  is ReqDCPReset, not vsync.** Disassembly of the Darwin 27
+  IOMobileFramebuffer.framework (NotifyCallbackFuncs table and
+  the Enable*Notifications wrappers) numbers them: 0 HotPlug,
+  1 Power, 3 FrameInfo, 4 CRC, 5 VSync, 6 NeedSwap,
+  7 Relbufinfo, 8 ProxSensing, 9 ReqDCPReset, 10 APTQuanta,
+  11 GenlockError. backboardd registered ports for types 7+9
+  and a callback for type 9 only -- it never enabled VSync (5),
+  NeedSwap (6) or FrameInfo (3). Since v52 the kernel drove
+  type 9 as vsync at 60 Hz, so CoreAnimation received a display
+  coprocessor reset request 60 times a second:
+  waitstack shows req_dcp_reset_callback -> set_power_state
+  running, which explains the power and swapWait selectors at
+  120/s and powerAsk stuck at 1. The v52 "type-9 vsync fix"
+  was wrong; before v52 type 9 was refused and the frame still
+  did not commit, so at least one more blocker exists.
+- Selector answers that were also wrong (named from the
+  framework's kern_* wrappers): 18 IsMainDisplay answered 0
+  (not the main display), 29 GetDisplayArea answered 0x0,
+  74 SupportedFrameInfo answered 0 tags (frame info disabled;
+  the framework enumerates tag names through it and
+  ChangeFrameInfo (73) then carries the tag mask), 27
+  GetGammaTable answered zeros after 17 SetGammaTable, and
+  15/22/25/33/50/55/57/68/84/88 fell to the not-implemented
+  zeros. `-[CAWindowServer _detectDisplays]: found 0x18465272c,
+  not 16.5's` remains: the 16.5 window-server hooks stay off on
+  Darwin 27 and metal=0/gpu=0/gl=0 keep the software renderer;
+  whether that blocks the commit is unknown.
+- v55 (owner consented to the kernel source edit/build; small
+  hash-verified patch into the v54 folder, same bootargs/system
+  chunks/hakios-small, no auto reboot, RAM-only): type 9 is
+  never sent; vsync is type 5 only and NeedSwap (6) rides the
+  same refresh timer; Relbufinfo (7, five arguments: swap id +
+  issued/presentation times) and FrameInfo (3, tag mask with
+  bit 31 + swap id + one 64-bit value per requested tag) follow
+  each swap; notification ports/callbacks are logged by name;
+  IsMainDisplay answers 1; GetDisplayArea answers the display
+  size; the gamma table is stored and returned;
+  SupportedFrameInfo lists 7 timestamp tags (Issued_time,
+  Presentation_time, Requested_presentation, Min_FrameTime,
+  Max_FrameTime, Vbl_FrameTime, Last_Fence_or_Event_Time) and
+  ChangeFrameInfo records the mask; the other v54 selectors are
+  accepted explicitly; fb-state shows per-type delivered counts,
+  callback/port pids for types 3/5/6/7/9 and the frame-info
+  mask. Kernel rebuilt exit 0 (llvm-23 via xnu-clang, Mach-O
+  arm64, 19594288 bytes, sha256
+  ae26fad4246f819c10e68a3e3afe76ac799891517e4d9ae5e147bac0b8c7b9bc;
+  strings prove the ReqDCPReset/needSwap/frame-info lines).
+  Package infiniti-ramboot-probe-v55-patch-PRIVATE.zip
+  (7397195 bytes) sha256
+  0d77e397538f548d073291e61a5361ff9f3ce73289c2fad335b3e2d669cba973;
+  apply script hash-verifies every pre-existing file including
+  the 9 system chunks and refuses on any mismatch.
+- Screen expectation: the Apple logo may well stay (CoreAnimation
+  still has to enable vsync/need-swap and commit a frame, and
+  the pre-v52 run without type-9 delivery also never swapped);
+  if the DCP-reset spam, main-display or frame-info answers were
+  the blocker, lock/Home Screen may appear. Either way the
+  power/swapWait selector counts should collapse from 120/s,
+  which is itself proof. Device result pending; no flash/wipe.

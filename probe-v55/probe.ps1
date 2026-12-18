@@ -1,22 +1,27 @@
-# OnePlus 15 (infiniti) RAM boot probe v54 - PRIVATE. Nothing flashed/wiped.
-# v53 result: logo stuck, capture 20/20, no panic, no Home Screen.
-# Wait-state ran (backboardd/SpringBoard pids stable, main threads
-# waiting, CPU still rising) but swapBegin/swapEnd stayed 2.
-# Panel scan calibration defect (ours): FAIL last frame 0 line 0
-# while the same INTF counter moves at ~120 Hz -- scanCalibrate()
-# set its 100 ms deadline BEFORE hakios_display_scan_start(),
-# whose intf-probe sleeps 100 ms, so the calibration loop never
-# ran and the continuous-readout model was never tested.
-# v54: calibration deadline set after display-scan start returns
-# (start elapsed logged), so the continuous ~120 Hz model and
-# phase-aligned 60 Hz vsync are finally tested; wait-state now
-# matches launchd.darwin (pid 1); fb-state adds VM page counts
-# (free/active/inactive/wire/speculative) beside freeMB. All other
-# diagnostics kept. Same bootargs/system chunks/hakios-small.
-# No auto reboot.
-# Screen expectation: most likely the Apple logo stays (userspace
-# still has to commit a frame); if phase-aligned vsync was the
-# missing piece, lock/Home Screen may appear.
+# OnePlus 15 (infiniti) RAM boot probe v55 - PRIVATE. Nothing flashed/wiped.
+# v54 result: logo stuck, capture 20/20, panel scan OK (121 Hz,
+# modelOk 1, phase-aligned vsync), vsyncDelivered 17946, but
+# swapBegin/swapEnd stayed 2, zero signal 10, CoreData disk-full x40.
+# Root cause found by disassembling IOMobileFramebuffer.framework
+# (Darwin 27): notification type 9 is ReqDCPReset, not vsync --
+# vsync is type 5, NeedSwap 6, Relbufinfo 7, FrameInfo 3. Since v52
+# the kernel sent type 9 at 60 Hz, so CoreAnimation reset the
+# display 60x/s (req_dcp_reset_callback -> set_power_state;
+# swapWait/power selectors at 120/s) and never committed a frame.
+# CA also never enabled VSync/NeedSwap/FrameInfo, IsMainDisplay
+# (selector 18) answered 0, GetDisplayArea (29) answered 0x0, and
+# SupportedFrameInfo (74) answered 0 tags (frame info disabled).
+# v55 (kernel only; same bootargs/system chunks/hakios-small):
+# type 9 never sent; vsync type 5 only, NeedSwap rides the refresh
+# timer, Relbufinfo + FrameInfo follow each swap; IsMainDisplay=1,
+# GetDisplayArea=display size, gamma table stored/returned,
+# SupportedFrameInfo lists 7 timestamp tags, ChangeFrameInfo mask
+# recorded; fb-state shows per-type delivered counts + callback
+# pids + frame-info mask. No auto reboot.
+# Screen expectation: logo may still stay if CA still does not
+# enable vsync/need-swap or commit; if the DCP-reset spam / main-
+# display / frame-info answers were the blocker, lock/Home Screen
+# may appear. Either way power/swapWait counts should collapse.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -36,8 +41,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v54 (RAM only, no flash, no wipe)"
-Log "v53: logo stuck, wait-state ran but only 2 swaps ever; panel scan calibration never ran (deadline set before display-scan start, our defect). v54: deadline after scan start, continuous panel model + phase-aligned vsync finally tested, launchd.darwin wait-state match, VM page counts in fb-state. Screen: logo most likely stays; lock/Home Screen possible if aligned vsync was the blocker. Same bootargs. No auto reboot."
+Log "OnePlus 15 RAM boot probe v55 (RAM only, no flash, no wipe)"
+Log "v54: logo stuck, panel scan OK 121Hz modelOk1, vsyncDelivered 17946, swap stayed 2. Root cause: notification type 9 is ReqDCPReset, not vsync (vsync=5, NeedSwap=6, Relbufinfo=7, FrameInfo=3); kernel sent type 9 at 60Hz since v52, CA reset display 60x/s. v55: type 9 never sent, vsync type 5 + NeedSwap on refresh timer, Relbufinfo/FrameInfo after swap, IsMainDisplay=1, DisplayArea fixed, SupportedFrameInfo 7 tags. Screen: logo may stay; lock/Home possible if that was the blocker. Same bootargs. No auto reboot."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {

@@ -1,5 +1,41 @@
 # Changelog
 
+## v55 probe (2026-12-18)
+- v54 result: Apple logo stuck, capture 20/20, log 568632
+  bytes, no panic, zero signal 10, no Home Screen. Panel scan
+  calibration finally ran and passed (121 Hz, modelOk 1,
+  phase-aligned vsync, vsyncDelivered 17946) and the frame
+  still was not committed: swapBegin/swapEnd stayed 2,
+  swapWait/power selectors at 120/s, powerAsk 1, backlight
+  none, CoreData disk-full x40. Wait-state: backboardd and
+  SpringBoard keep taking CPU, PosterBoard idle,
+  launchd.darwin matched.
+- Root cause found (our defect since v52): notification
+  type 9 is ReqDCPReset, not vsync. The Darwin 27
+  IOMobileFramebuffer.framework numbers them 0 HotPlug,
+  1 Power, 3 FrameInfo, 4 CRC, 5 VSync, 6 NeedSwap,
+  7 Relbufinfo, 8 ProxSensing, 9 ReqDCPReset, 10 APTQuanta,
+  11 GenlockError. backboardd enabled only type 9 (and a
+  type 7 port); the kernel sent type 9 at 60 Hz, so
+  CoreAnimation reset the display 60x/s
+  (req_dcp_reset_callback -> set_power_state). Also wrong:
+  IsMainDisplay (18) answered 0, GetDisplayArea (29) 0x0,
+  SupportedFrameInfo (74) 0 tags.
+- v55 (small hash-verified patch into the v54 folder, same
+  bootargs/system chunks/hakios-small, no auto reboot,
+  RAM-only): type 9 never sent; vsync type 5 only, NeedSwap
+  on the refresh timer, Relbufinfo + FrameInfo after each
+  swap, notifications logged by name, IsMainDisplay=1,
+  GetDisplayArea=display size, gamma table stored/returned,
+  SupportedFrameInfo lists 7 timestamp tags, ChangeFrameInfo
+  mask recorded, fb-state per-type delivered counts. Kernel
+  rebuilt exit 0 (Mach-O arm64, 19594288 bytes, sha256
+  ae26fad4246f819c10e68a3e3afe76ac799891517e4d9ae5e147bac0b8c7b9bc).
+  Screen: Apple logo may stay; lock/Home Screen possible if
+  the DCP-reset spam / main-display / frame-info answers
+  were the blocker; power/swapWait counts should collapse
+  either way. Result pending; no flash/wipe.
+
 ## v54 probe (2026-12-18)
 - v53 result: Apple logo stuck, capture 20/20, log 624492
   bytes, no panic, no Home Screen. Wait-state ran
