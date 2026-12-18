@@ -28,7 +28,7 @@ function Stop-Fail($what) {
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
 Log "OnePlus 15 RAM boot probe v48 (RAM only, no flash, no wipe)"
-Log "v46: white logo stuck, SpringBoard stable (crash loop cured), frame never presented; kernel did not know infiniti board. v48 fix: rebuilt kernel with infiniti board row + SM8850 MDSS display addresses (pingpong 0x9909000 stride 0x8000 from DTB) and panel_autorefresh removed (v47 crash bisect). No auto reboot. Stops before oem run unless platform infiniti."
+Log "v46: white logo stuck, SpringBoard stable (crash loop cured), frame never presented; kernel did not know infiniti board. v49 fix: display-scan enabled - SM8850 clock offsets from upstream Kaanapali gcc/dispcc drivers (gcc-disp-ahb 0x27004, dispcc gdscr 0x9000, mdss ahb 0x80c4), kernel rebuilt, fb_scan=1 display_clocks=1. No auto reboot. Stops before oem run unless platform infiniti."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {

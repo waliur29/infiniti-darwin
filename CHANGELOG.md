@@ -1,5 +1,21 @@
 # Changelog
 
+## v49 probe (2026-12-18)
+- v48 result: Apple logo stuck, capture 20/20, crash cured
+  (zero signal 10), frame still not presented. Same place
+  as v46; v47 regression undone.
+- Clock offsets found: SM8850 is upstream Kaanapali, and
+  mainline Linux has its gcc/dispcc clock drivers.
+  GCC_DISP_AHB_CLK CBCR 0x27004 (gcc-kaanapali.c
+  always-on list), disp_cc_mdss_core_gdsc gdscr 0x9000,
+  disp_cc_mdss_ahb_clk 0x80c4 (dispcc-kaanapali.c).
+- v49 fix (small patch into the v48 folder, hash-verified
+  apply script, no auto reboot): infiniti clocks filled
+  in, display-scan feature enabled, dispcc mappings
+  enlarged to 0x10000 (offsets reach 0x9000), kernel
+  rebuilt (exit 0), bootargs fb_scan=1 display_clocks=1.
+  Result pending.
+
 ## v48 probe (2026-12-18)
 - v47 result: Apple logo stuck, capture 20/20. Kernel now
   recognises the board (`board: infiniti ... no features

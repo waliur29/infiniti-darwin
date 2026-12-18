@@ -1290,3 +1290,27 @@ flashed, wiped or repartitioned.
   kernel source, or rebuild the inject diagnostic so
   the layers dump does not depend on the blocked
   SpringBoard main queue.
+
+## Probe v49 display-scan clock offsets (2026-12-18)
+- SM8850 is upstream Kaanapali: its gcc/dispcc clock drivers
+  are public in mainline Linux. Offsets read from
+  gcc-kaanapali.c / dispcc-kaanapali.c: GCC_DISP_AHB_CLK
+  always-on CBCR 0x27004, disp_cc_mdss_core_gdsc gdscr
+  0x9000, disp_cc_mdss_ahb_clk 0x80c4 (pclk0 0x8004,
+  mdp 0x8010 for display_probe). Nothing invented.
+- infiniti soc.dtsi clocks filled in; board features =
+  "display-scan"; boards.py check ok, generated table has
+  HAKIOS_HAS_DISPLAY_SCAN with the offsets. dispcc MMIO
+  mappings enlarged 0x4000/0x5000 -> 0x10000 (gdscr/ahb
+  offsets reach 0x9000; dispcc reg size is 0x20000).
+- Kernel rebuilt exit 0 (19576280 bytes, sha256
+  f330768c021540be781321604edfd03178453d1538783d2e861d908ee61efc57;
+  strings prove infiniti + display-scan).
+- v49 small patch into the v48 folder (hash-verified apply,
+  no auto reboot): new kernel + board/soc.dtsi + bootargs
+  fb_scan=1 display_clocks=1. Package
+  infiniti-ramboot-probe-v49-patch-PRIVATE.zip (7389885
+  bytes) sha256
+  192f89c6d0947651815241aef0397246df04dca2785534fc0bbfef2370d6aa1b.
+  Whether fb_scan finds the panel scan / a frame is
+  presented is unknown; no flash/wipe.

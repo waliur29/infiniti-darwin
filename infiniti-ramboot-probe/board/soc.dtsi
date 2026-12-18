@@ -12,10 +12,12 @@
 	clocks {
 		gcc = <0x00100000>;             // clock-controller@100000 (qcom,CODENAME-gcc); the only key of this section
 		                                // that the part drivers need
-		// gcc-disp-ahb-cbcr = <0x...>; // TO FILL IN: gcc_disp_ahb_clk: its .halt_reg
+		gcc-disp-ahb-cbcr = <0x27004>; // GCC_DISP_AHB_CLK always-on CBCR (gcc-kaanapali.c)
 		dispcc = <0x09ba2000>;          // clock-controller@af00000 (qcom,CODENAME-dispcc)
-		// dispcc-mdss-gdscr = <0x...>; // TO FILL IN: the display block's power switch (mdss_core_gdsc): its .gdscr
-		// dispcc-mdss-ahb-cbcr = <0x...>; // TO FILL IN: disp_cc_mdss_ahb_clk
+		dispcc-mdss-gdscr = <0x9000>;   // disp_cc_mdss_core_gdsc .gdscr (dispcc-kaanapali.c)
+		dispcc-mdss-ahb-cbcr = <0x80c4>; // disp_cc_mdss_ahb_clk halt_reg (dispcc-kaanapali.c)
+		dispcc-mdss-pclk0-cbcr = <0x8004>; // disp_cc_mdss_pclk0_clk (display_probe only)
+		dispcc-mdss-mdp-cbcr = <0x8010>;   // disp_cc_mdss_mdp_clk (display_probe only)
 	};
 
 	display {
