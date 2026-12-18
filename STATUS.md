@@ -1200,3 +1200,28 @@ flashed, wiped or repartitioned.
   the blocked main queue; add infiniti to the kernel board
   table with display-scan so a real vsync source exists.
   Only then is a v47 test justified.
+
+## Probe v46 result (2026-12-18, log verified)
+- v46 on device: white Apple logo stuck (owner report);
+  probe-log capture complete 20/20, log 519461 bytes,
+  xnuloader present throughout, platform infiniti.
+- **SpringBoard crash loop cured:** zero signal 10 in the
+  whole log (v45 had signal 10 x176, SpringBoard 16
+  crashes). Only widget SIGKILL/SIGTERM from runningboardd.
+  The 489-job fix10 image + bright bootargs restored the
+  stable v44 state.
+- Frame still not presented: backboardd created the same
+  two 828x1792 surfaces, no swap/present/flip/vsync call
+  followed, no Home Screen/lock screen. Same place on
+  screen as v42-v44; v45 regression undone, no advance.
+- Kernel still reports "board: not one of the 4 this
+  kernel knows" for infiniti. The generated board table
+  (xnu bsd/dev/board/board_table.h, from board.dts/
+  soc.dtsi via tools/boards.py) has peridot, qemu-virt,
+  redmi-note-10-je and sunfish only; sunfish alone has
+  HAKIOS_HAS_DISPLAY_SCAN with MDSS intf/pingpong/
+  scanout_pipe/ctl0 addresses. Adding infiniti needs its
+  SM8850 MDSS display addresses from the DTB plus a kernel
+  rebuild — not yet done, so no v47 patch: no real change
+  to test. Next: extract MDSS addresses, add the infiniti
+  board row with display-scan, rebuild kernel, then v47.

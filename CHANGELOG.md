@@ -1,5 +1,13 @@
 # Changelog
 
+## v46 result (2026-12-18, log verified, no v47)
+- Capture complete 20/20, white Apple logo stuck. SpringBoard
+  SIGBUS loop cured: zero signal 10 (v45: x176). Frame still
+  not presented, no Home Screen — same place as v42-v44.
+- No v47 patch: adding infiniti to the kernel board table
+  with display-scan needs SM8850 MDSS addresses from the DTB
+  and a kernel rebuild first.
+
 ## Root-cause review (2026-12-18, no v47)
 - v42-v46 stop at the same Apple logo (v45 regressed with a
   SpringBoard SIGBUS loop). Log review: surfaces are created
