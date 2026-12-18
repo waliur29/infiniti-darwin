@@ -1523,7 +1523,7 @@ flashed, wiped or repartitioned.
   vsync was the missing piece, lock/Home Screen may appear.
   Unknown until the device run; no flash/wipe.
 
-## Probe v53 result (2026-12-18, log verified, v54 not yet built)
+## Probe v53 result + v54 patch (2026-12-18)
 - v53 on device: Apple logo stuck (owner report); probe-log
   capture complete 20/20, log 624492 bytes, platform infiniti,
   xnuloader present throughout, no panic, no Home Screen/lock
@@ -1576,9 +1576,28 @@ flashed, wiped or repartitioned.
   lines = 5 crashes (FitnessWidget, geod, amsaccountsd x2,
   MailWidgetExtension), none of them SpringBoard/backboardd.
   Whether either blocks the window server is unknown.
-- No v54 patch yet: the kernel rebuild for the calibration
-  deadline fix has not been done, so there is no tested change
-  to package. Screen expectation for v54 once built: most
-  likely the Apple logo stays (userspace still has to commit a
-  frame); if phase-aligned vsync was the missing piece,
-  lock/Home Screen may appear. No flash/wipe.
+- v54 (owner consented to the kernel source edit/build;
+  small hash-verified patch into the v53 folder, same
+  bootargs/system chunks/hakios-small, no auto reboot,
+  RAM-only): scanCalibrate() now sets its 100 ms deadline
+  after hakios_display_scan_start() returns and logs the
+  start elapsed time, so the continuous ~120 Hz readout
+  model and phase-aligned 60 Hz vsync are finally tested;
+  wait-state matches launchd.darwin (pid 1) as well as
+  launchd; fb-state adds a vmPages line (free/active/
+  inactive/wire/speculative page counts + page size) beside
+  freeMB; all other diagnostics kept. Kernel rebuilt exit 0
+  (llvm-23 via xnu-clang, Mach-O arm64, 19577456 bytes,
+  sha256
+  8a3e9ec77faf1f3074ee12a6c1f58f9a10cf222e7fce65ec4058a3767f74365e;
+  strings prove the display-scan-start-elapsed, vmPages and
+  launchd.darwin lines). Package
+  infiniti-ramboot-probe-v54-patch-PRIVATE.zip (7396877
+  bytes) sha256
+  751721b9ae2dd2ef3df7bd5a0bf8a13b340f1a0cdf4e4fc70b4d78afd9b59506;
+  apply script hash-verifies every pre-existing file
+  including the 9 system chunks and refuses on any
+  mismatch. Screen expectation: most likely the Apple logo
+  stays (userspace still has to commit a frame); if
+  phase-aligned vsync was the missing piece, lock/Home
+  Screen may appear. Device result pending; no flash/wipe.

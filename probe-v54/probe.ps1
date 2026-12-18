@@ -1,30 +1,22 @@
-# OnePlus 15 (infiniti) RAM boot probe v53 - PRIVATE. Nothing flashed/wiped.
-# v52 result: logo stuck, capture 20/20, zero signal 10, no panic.
-# Type-9 vsync fix WORKED: types 7+9 accepted (mask 0x280), type 9
-# callback set, vsyncDelivered 765->17866 (+900/15 s = 60 Hz).
-# But swapBegin/swapEnd stayed 2 (the first two backboardd
-# surfaces), swapsShown 2, layers 0x1, swapWait +1800/15 s.
-# Panel INTF frame counter +1808/15 s (~120 Hz), tear_autorefresh
-# on, timing regs 0, panelModelOk 0 / periodUs 0 (scan model never
-# set, and its printf lines never reached the log). No wait-state
-# line at all: it was armed only behind the GPU gate (gpu=0 here),
-# our package defect. CoreData disk-full errors x282.
-# v53 ALL-IN-ONE: wait-state armed unconditionally from fb start
-# (backboardd/SpringBoard/launchd/PosterBoard pid/CPU/threads/main
-# wait, pid change or not-running = crash); panel scan calibration
-# logs every outcome via IOLog and accepts a continuous ~120 Hz
-# readout (readout ~= period) as the panel model, vsync then
-# phase-aligned to the panel at the published 60 Hz (every other
-# readout, not a free-running timer, not 120 Hz against a 60 Hz
-# CA profile); fb-state extended (last swap age/pid, selector call
-# counts, power selector, backlight backend/level/shown/power,
-# free MB); first swaps in full (set/cleared/surfaces/dest) via
-# IOLog; notification callback/port pid. Same bootargs/system
-# chunks/hakios-small. No auto reboot.
+# OnePlus 15 (infiniti) RAM boot probe v54 - PRIVATE. Nothing flashed/wiped.
+# v53 result: logo stuck, capture 20/20, no panic, no Home Screen.
+# Wait-state ran (backboardd/SpringBoard pids stable, main threads
+# waiting, CPU still rising) but swapBegin/swapEnd stayed 2.
+# Panel scan calibration defect (ours): FAIL last frame 0 line 0
+# while the same INTF counter moves at ~120 Hz -- scanCalibrate()
+# set its 100 ms deadline BEFORE hakios_display_scan_start(),
+# whose intf-probe sleeps 100 ms, so the calibration loop never
+# ran and the continuous-readout model was never tested.
+# v54: calibration deadline set after display-scan start returns
+# (start elapsed logged), so the continuous ~120 Hz model and
+# phase-aligned 60 Hz vsync are finally tested; wait-state now
+# matches launchd.darwin (pid 1); fb-state adds VM page counts
+# (free/active/inactive/wire/speculative) beside freeMB. All other
+# diagnostics kept. Same bootargs/system chunks/hakios-small.
+# No auto reboot.
 # Screen expectation: most likely the Apple logo stays (userspace
 # still has to commit a frame); if phase-aligned vsync was the
-# missing piece, lock/Home Screen may appear. Either way the log
-# now names what backboardd/SpringBoard wait on.
+# missing piece, lock/Home Screen may appear.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -44,8 +36,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v53 (RAM only, no flash, no wipe)"
-Log "v52: logo stuck, type-9 vsync delivered at 60Hz but only 2 swaps ever, panel model never set, wait-state never armed (our defect). v53 all-in-one: wait-state armed from fb start, panel scan model for continuous 120Hz readout with vsync phase-aligned at 60Hz, extended fb-state, first-swap detail. Screen: logo most likely stays; lock/Home Screen possible if aligned vsync was the blocker. Same bootargs. No auto reboot."
+Log "OnePlus 15 RAM boot probe v54 (RAM only, no flash, no wipe)"
+Log "v53: logo stuck, wait-state ran but only 2 swaps ever; panel scan calibration never ran (deadline set before display-scan start, our defect). v54: deadline after scan start, continuous panel model + phase-aligned vsync finally tested, launchd.darwin wait-state match, VM page counts in fb-state. Screen: logo most likely stays; lock/Home Screen possible if aligned vsync was the blocker. Same bootargs. No auto reboot."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {

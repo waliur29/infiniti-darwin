@@ -1,5 +1,34 @@
 # Changelog
 
+## v54 probe (2026-12-18)
+- v53 result: Apple logo stuck, capture 20/20, log 624492
+  bytes, no panic, no Home Screen. Wait-state ran
+  (backboardd/SpringBoard pids stable, main threads waiting,
+  CPU rising) but swapBegin/swapEnd stayed 2. Panel scan
+  calibration defect (ours): FAIL `last frame 0 line 0` while
+  the same INTF counter moves at ~120 Hz, because
+  scanCalibrate() set its 100 ms deadline before
+  hakios_display_scan_start(), whose intf-probe sleeps
+  100 ms -- the calibration loop never ran and the
+  continuous-readout model was never tested. launchd was
+  reported not-running: it runs as pid 1 named
+  `launchd.darwin`, which the exact-name match missed.
+- v54 (small hash-verified patch into the v53 folder, same
+  bootargs/system chunks/hakios-small, no auto reboot,
+  RAM-only): calibration deadline set after display-scan
+  start returns (start elapsed logged), so the continuous
+  ~120 Hz panel model and phase-aligned 60 Hz vsync are
+  finally tested; wait-state matches launchd.darwin;
+  fb-state adds VM page counts (free/active/inactive/wire/
+  speculative) beside freeMB; all other diagnostics kept.
+  Kernel rebuilt exit 0 (Mach-O arm64, 19577456 bytes,
+  sha256
+  8a3e9ec77faf1f3074ee12a6c1f58f9a10cf222e7fce65ec4058a3767f74365e;
+  strings prove the new panel-scan/vmPages lines).
+  Screen: Apple logo most likely stays; lock/Home Screen
+  possible if phase-aligned vsync was the blocker.
+  Result pending; no flash/wipe.
+
 ## v53 result (2026-12-18)
 - Apple logo stuck, capture 20/20, log 624492 bytes, no panic,
   no Home Screen. Wait-state ran (v52 defect cured):
