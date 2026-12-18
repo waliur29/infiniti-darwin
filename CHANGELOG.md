@@ -1,5 +1,25 @@
 # Changelog
 
+## v51 probe (2026-12-18)
+- v50 result: Apple logo stuck, capture 20/20, zero
+  signal 10. display-scan proved step by step: clocks
+  on, GDSC powered, scan OK — but timing_engine_en 0,
+  every timing register 0 (frame 59296, line 1), no
+  panel-scan calibration, no swap/present call, frame
+  still not presented. Same place as v46/v48/v49.
+- INTF register offsets verified exact against mainline
+  dpu_hw_intf.c; base differs (mainline intf_1 0x18e000,
+  vendor DTB sde-intf-off 0x18e000/0x18f000/0x190000/
+  0x191000, DSI ctrl0 mdp_intf_base 0x998f000). Which
+  INTF is the panel is unknown.
+- v51 fix (small patch into the v50 folder, hash-verified
+  apply, no auto reboot): read-only intf-probe diagnostic
+  logs timing/hsync/vsync/config2/status/tear/frame/line
+  for MDSS+0x18e000, 0x18f000, 0x190000 with a marker
+  before each block and counters re-read after 100 ms.
+  No register writes, same bootargs/system chunks.
+  Result pending; logo expected to stay.
+
 ## v50 result (2026-12-18)
 - Apple logo stuck, capture 20/20, zero signal 10.
 - display-scan proved step by step: clocks on

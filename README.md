@@ -7,7 +7,7 @@ flashing, no wipe, Android stays untouched.
 
 > **⚠️ Experimental — Apple logo reached, no Home Screen yet.**
 
-> **2026-12-18 root-cause review:** v42–v46 stop at the same Apple logo (v46 log verified: SpringBoard crash loop cured, frame still not presented). Logs prove surfaces are created but no swap/present call is ever made, v47 kernel recognised the infiniti board but cmdpanel did nothing (panel not in command mode) and the SpringBoard crash loop returned; v48 removed panel_autorefresh and the crash loop cleared (zero signal 10, log verified), so autorefresh caused the v47 regression; the rebuilt infiniti kernel is cleared. Frame still not presented. v49 enabled display-scan (SM8850/Kaanapali clock offsets from mainline gcc-kaanapali.c/dispcc-kaanapali.c); on device the logo stayed, capture 20/20, zero signal 10, frame still not presented, and the log proves display-scan start ran (gcc/dispcc/intf1 mapped) but not which step failed — silent returns — while display_clocks never ran behind the gpu-a660 gate. v50 proved display-scan step by step on device: clocks on, GDSC powered, scan OK — but timing_engine_en 0 and every timing register 0 (frame 59296, line 1), no panel-scan calibration, no swap/present call, logo stayed. No v51 patch until SM8850 INTF offsets are verified or a wait-state diagnostic names what SpringBoard waits for.
+> **2026-12-18 root-cause review:** v42–v46 stop at the same Apple logo (v46 log verified: SpringBoard crash loop cured, frame still not presented). Logs prove surfaces are created but no swap/present call is ever made, v47 kernel recognised the infiniti board but cmdpanel did nothing (panel not in command mode) and the SpringBoard crash loop returned; v48 removed panel_autorefresh and the crash loop cleared (zero signal 10, log verified), so autorefresh caused the v47 regression; the rebuilt infiniti kernel is cleared. Frame still not presented. v49 enabled display-scan (SM8850/Kaanapali clock offsets from mainline gcc-kaanapali.c/dispcc-kaanapali.c); on device the logo stayed, capture 20/20, zero signal 10, frame still not presented, and the log proves display-scan start ran (gcc/dispcc/intf1 mapped) but not which step failed — silent returns — while display_clocks never ran behind the gpu-a660 gate. v50 proved display-scan step by step on device: clocks on, GDSC powered, scan OK — but timing_engine_en 0 and every timing register 0 (frame 59296, line 1), no panel-scan calibration, no swap/present call, logo stayed. INTF register offsets verified exact against mainline dpu_hw_intf.c, but the panel INTF base is unproven (mainline intf_1 0x18e000 vs DSI ctrl0 mdp_intf_base 0x998f000); v51 adds a read-only intf-probe diagnostic logging three INTF blocks (0x18e000/0x18f000/0x190000), result pending, logo expected to stay.
 > On real hardware, UEFI runs, DXE drivers dispatch, the HackiOS
 > loader starts and **USB enumeration works**: probe v33 reached
 > cyan 3 (host connected) and yellow 10 (connected event), with
@@ -203,7 +203,7 @@ a tester, the flow is:
    (`canoe`) and bootloader unlocked state, and only then RAM-boots.
    If anything mismatches, it stops and sends nothing.
 4. Keep USB connected for the whole run (system upload +
-   5 minutes of log capture in v50), record the screen
+   5 minutes of log capture in v51), record the screen
    (photo/video), and send `probe-log.txt`, `loader-log.txt`
    and `log.txt` with the result. The script does not
    auto-reboot at the end.
@@ -268,7 +268,7 @@ CHANGELOG.md         Probe-by-probe summary
 CONTRIBUTING.md      Contribution + evidence rules
 REFS.md              Hardware / reference notes
 .github/             Issue & PR templates, CI checks
-probe-v50/           Current probe launcher script + bootargs
+probe-v51/           Current probe launcher script + bootargs
                      (scripts only; older probe folders are removed
                      at every update — history is in STATUS/CHANGELOG)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source

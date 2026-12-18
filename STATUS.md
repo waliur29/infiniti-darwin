@@ -1376,8 +1376,28 @@ flashed, wiped or repartitioned.
 - No `panel scan:` calibration line and no swap/present
   call followed; frame still not presented, no Home
   Screen/lock screen. Same place as v46/v48/v49.
-- No v51 patch: no proven real change yet. Next real
-  path: verify SM8850 INTF register offsets against
-  mainline msm display driver, and/or inject wait-state
-  diagnostic to name what SpringBoard waits for. Another
-  bootargs rotation would not prove anything new.
+- INTF offsets verified against mainline dpu_hw_intf.c
+  (exact match); base differs: mainline intf_1 0x18e000,
+  vendor DTB sde-intf-off 0x18e000/0x18f000/0x190000/
+  0x191000, DSI ctrl0 mdp_intf_base 0x998f000 (0x18f000).
+  Which INTF is the panel is unknown.
+- v51 fix: read-only intf-probe diagnostic in
+  hakios_display_scan_start() logs timing/hsync/vsync/
+  config2/status/tear_autorefresh/frame/line for
+  MDSS+0x18e000, 0x18f000, 0x190000, marker line before
+  each block, counters read again after 100 ms. No
+  register writes, same bootargs. Kernel rebuilt exit 0
+  (19576336 bytes, sha256
+  62ccc27d75a0ddc07b2cd8435c01a74b55ce84874343980157349644e8570650;
+  strings prove intf-probe lines).
+- v51 small patch into the v50 folder (hash-verified apply
+  over every pre-existing file including the 9 system
+  chunks, no auto reboot): new kernel + probe.ps1 v51
+  text + SHA256SUMS; bootargs and board/soc.dtsi
+  byte-identical to v50. Package
+  infiniti-ramboot-probe-v51-patch-PRIVATE.zip (7393485
+  bytes) sha256
+  da1b2ca20e3b5dbb2257d0c35a001e38b1f4d96a39a21a969f255ed59aac5ac7.
+  Whether any INTF shows programmed timing/moving
+  counters, or a neighbour read hangs, is unknown; logo
+  expected to stay (diagnostic only); no flash/wipe.

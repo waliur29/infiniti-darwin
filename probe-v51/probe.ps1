@@ -1,13 +1,12 @@
-# OnePlus 15 (infiniti) RAM boot probe v50 - PRIVATE. Nothing flashed/wiped.
-# v49 result: Apple logo stuck, capture 20/20, zero signal 10,
-# backboardd 828x1792 surfaces, no swap/present call. Kernel knew
-# infiniti + display-scan and fb_scan=1 display_clocks=1 were in
-# cmdline; log shows gcc/dispcc/intf1 mapped (display-scan start
-# ran) but no line saying which step failed or succeeded, and
-# display_clocks never ran (it was behind the gpu-a660 gate).
-# v50 fix: kernel logs every display-scan step (gcc cbcr, gdscr,
-# ahb cbcr values; OK line with timing/frame/line) and the
-# display_clocks probe runs before the GPU gate. Same bootargs,
+# OnePlus 15 (infiniti) RAM boot probe v51 - PRIVATE. Nothing flashed/wiped.
+# v50 result: Apple logo stuck, capture 20/20, zero signal 10.
+# display-scan OK proved clocks on/GDSC powered, but timing
+# engine off and every timing register 0 at intf 0x998f000;
+# no swap/present call, frame never presented.
+# v51 fix: read-only intf-probe diagnostic logs timing/hsync/
+# vsync/config2/status/tear/frame/line for MDSS+0x18e000,
+# 0x18f000, 0x190000 (marker before each block, counters read
+# again after 100 ms). No register writes. Same bootargs,
 # same system chunks/hakios-small. No auto reboot. Stops before
 # oem run unless platform is infiniti.
 $ErrorActionPreference = "Continue"
@@ -29,8 +28,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v50 (RAM only, no flash, no wipe)"
-Log "v49: logo stuck, capture 20/20, zero signal 10, frame never presented; display-scan start ran silently and display_clocks was gated off. v50 fix: kernel logs gcc cbcr/gdscr/ahb cbcr values, display-scan OK timing/frame/line, and display_clocks runs before the GPU gate. Same bootargs fb_scan=1 display_clocks=1. No auto reboot. Stops before oem run unless platform infiniti."
+Log "OnePlus 15 RAM boot probe v51 (RAM only, no flash, no wipe)"
+Log "v50: logo stuck, capture 20/20, zero signal 10; display-scan OK but timing engine off, timing registers 0, frame never presented. v51 fix: read-only intf-probe logs three INTF blocks (0x18e000/0x18f000/0x190000) to prove which one is the panel. Same bootargs fb_scan=1 display_clocks=1. No auto reboot. Stops before oem run unless platform infiniti."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {
