@@ -1522,3 +1522,63 @@ flashed, wiped or repartitioned.
   (userspace still has to commit a frame); if phase-aligned
   vsync was the missing piece, lock/Home Screen may appear.
   Unknown until the device run; no flash/wipe.
+
+## Probe v53 result (2026-12-18, log verified, v54 not yet built)
+- v53 on device: Apple logo stuck (owner report); probe-log
+  capture complete 20/20, log 624492 bytes, platform infiniti,
+  xnuloader present throughout, no panic, no Home Screen/lock
+  screen. Same place on screen as v46/v48-v52; diagnostics
+  advanced, the frame did not.
+- **Wait-state ran (v52 defect cured):** backboardd[37] cpuMs
+  1045 -> 15976, SpringBoard[32] 949 -> 8612, PosterBoard[100]
+  121 -> 193 (then idle), pids stable (no crash/restart), all
+  main threads in wait (mainState 0x1; mainWaitEvent 0 for
+  backboardd/SpringBoard at the end). Both keep taking CPU
+  (~1034 ms and ~412 ms per 20 s) without ever swapping again.
+- **launchd lookup defect (diagnostic only):** wait-state says
+  `launchd not-running (last pid 0)` every time, but launchd is
+  running as pid 1 under the name `launchd.darwin`
+  (`exec /sbin/launchd.darwin`, `launchd.darwin[1]` in the log);
+  the exact-name match on `launchd` never matches it.
+- Frame still not committed: swapBegin/swapEnd stay 2 (the two
+  828x1792 surfaces at the start, swap-present detail logged),
+  swapsShown 2, layers 0x1, swapWait 1533 -> 35735
+  (+1800/15 s = 120/s), vsyncDelivered 765 -> 17866
+  (+900/15 s = 60 Hz), notifyMask 0x280, power selector
+  1540 -> 35742 with powerAsk 1 / dispPower 1, backlight
+  backend none, level 600, shown 0 (no backlight backend on
+  this board, so shown never applies; the logo is visible).
+- **Panel scan calibration defect found (ours):** `panel scan:
+  FAIL no readout seen in 100 ms (last frame 0 line 0)` while
+  intf-probe/fb-state read a moving counter on the same
+  MDSS+0x18f000 INTF (frame 23333 -> 23345 in 100 ms, then
+  +1808/15 s ~120 Hz, tear_autorefresh 0x80000001), so
+  modelOk/continuous/periodUs stayed 0 and vsync stayed on the
+  free-running 60 Hz timer. Code trace: scanCalibrate() sets
+  its 100 ms deadline BEFORE calling hakios_display_scan_start(),
+  and that start now includes the intf-probe's 100 ms sleep, so
+  the deadline has already expired when the calibration loop is
+  reached -- the loop never runs and frame/line keep their
+  initial 0. The continuous-readout acceptance added in v53 was
+  therefore never actually tested. Fix for v54: set/reset the
+  calibration deadline after hakios_display_scan_start()
+  returns (and log the start elapsed time), keep the
+  continuous model + phase-aligned 60 Hz vsync, fix the
+  launchd.darwin wait-state match, and add VM page counts
+  (active/inactive/wire/speculative) beside freeMB.
+- freeMB 1040 -> 27: the drop happens between fb-state #1 and
+  #2, then it stays flat (26-45 MB) for the remaining
+  ~4.5 minutes -- userspace filling RAM after boot, not a
+  continuing leak in this log; whether the low free count
+  blocks anything is unknown.
+- CoreData `database or disk is full` x73 (v52: x282), e.g.
+  /var/mobile/Media/PhotoData/Photos.sqlite; signal 10 x10
+  lines = 5 crashes (FitnessWidget, geod, amsaccountsd x2,
+  MailWidgetExtension), none of them SpringBoard/backboardd.
+  Whether either blocks the window server is unknown.
+- No v54 patch yet: the kernel rebuild for the calibration
+  deadline fix has not been done, so there is no tested change
+  to package. Screen expectation for v54 once built: most
+  likely the Apple logo stays (userspace still has to commit a
+  frame); if phase-aligned vsync was the missing piece,
+  lock/Home Screen may appear. No flash/wipe.

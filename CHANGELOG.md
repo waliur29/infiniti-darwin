@@ -1,5 +1,29 @@
 # Changelog
 
+## v53 result (2026-12-18)
+- Apple logo stuck, capture 20/20, log 624492 bytes, no panic,
+  no Home Screen. Wait-state ran (v52 defect cured):
+  backboardd[37] cpuMs 1045 -> 15976, SpringBoard[32] ->
+  8612, PosterBoard[100] -> 193, pids stable, main threads
+  waiting. launchd reported not-running: it runs as pid 1
+  named `launchd.darwin`, which the exact-name match misses
+  (diagnostic defect only).
+- Frame still not committed: swapBegin/swapEnd stay 2,
+  swapsShown 2, swapWait +1800/15 s, vsyncDelivered 60 Hz,
+  powerAsk 1 / dispPower 1, backlight none/level 600/shown 0,
+  freeMB 1040 -> 27 then flat (26-45 MB).
+- Panel scan calibration defect found: FAIL `last frame 0
+  line 0` while the same INTF counter moves at ~120 Hz.
+  scanCalibrate() sets its 100 ms deadline before
+  hakios_display_scan_start(), whose intf-probe sleeps 100 ms,
+  so the calibration loop never runs; modelOk stayed 0 and the
+  v53 continuous-readout model was never tested. v54 fix:
+  deadline after scan start, launchd.darwin match, VM page
+  counts beside freeMB. v54 not yet built/packaged; logo most
+  likely stays, lock/Home Screen possible if aligned vsync
+  was the blocker. CoreData disk-full x73, signal 10 in
+  widgets/geod/amsaccountsd only (not SpringBoard).
+
 ## v53 all-in-one probe (2026-12-18)
 - v52 result: logo stuck, capture 20/20, zero signal 10,
   no panic. Type-9 vsync fix worked (types 7+9 accepted,
