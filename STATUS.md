@@ -1265,4 +1265,28 @@ flashed, wiped or repartitioned.
   SIGBUS loop returned (16 crashes, signal 10 x94;
   v46 zero), frame not presented. Regression.
 - v48 small patch: panel_autorefresh removed, rebuilt
-  kernel kept, to bisect the crash cause. Result pending.
+  kernel kept, to bisect the crash cause.
+
+## Probe v48 result (2026-12-18, log verified, no v49 patch)
+- Capture 20/20 complete, log 518047 bytes, platform
+  infiniti, xnuloader present throughout.
+- **Crash cured:** zero signal 10 in the whole log
+  (v47: signal 10 x94, SpringBoard 16 crashes; v46 zero).
+  Removing panel_autorefresh alone cured it, so
+  panel_autorefresh=1 caused the v47 crash loop; the
+  rebuilt infiniti kernel is cleared.
+- Frame still not presented: backboardd created the same
+  two 828x1792 surfaces, swaplog armed, no
+  swap/present/flip/vsync call followed, no Home
+  Screen/lock screen. Same place on screen as v46;
+  v47 regression undone, no advance.
+- No v49 patch: no real change is ready to test.
+  display-scan needs the canoe clock offsets
+  (gcc-disp-ahb-cbcr, dispcc-mdss-gdscr,
+  dispcc-mdss-ahb-cbcr); a public search found no
+  canoe gcc/dispcc clock driver yet, and the offsets
+  are not in the DTB, so nothing is invented. Next
+  real paths: obtain those offsets from a vendor
+  kernel source, or rebuild the inject diagnostic so
+  the layers dump does not depend on the blocked
+  SpringBoard main queue.

@@ -13,7 +13,19 @@
   panel_autorefresh=1, keep the rebuilt infiniti kernel —
   a bisect of the only two v47 changes. If the crash
   clears, autorefresh caused it; if not, the kernel board
-  row did. Result pending.
+  row did.
+- v48 result: capture 20/20, log 518047 bytes. Crash
+  cured — zero signal 10 (v47 x94, SpringBoard 16
+  crashes), so panel_autorefresh=1 caused the v47 crash
+  loop and the rebuilt infiniti kernel is cleared. Frame
+  still not presented (same two 828x1792 surfaces, no
+  swap/present call), no Home Screen. Same place as v46.
+- No v49 patch: display-scan needs canoe clock offsets
+  (gcc-disp-ahb, dispcc gdscr/ahb) that no public clock
+  driver provides yet and the DTB does not contain;
+  nothing invented. Next: vendor kernel source for the
+  offsets, or an inject diagnostic whose layers dump
+  does not depend on the blocked main queue.
 
 ## CI fix (2026-12-18)
 - `checks/docs-and-scripts` failed because the workflow
