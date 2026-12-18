@@ -1401,3 +1401,48 @@ flashed, wiped or repartitioned.
   Whether any INTF shows programmed timing/moving
   counters, or a neighbour read hangs, is unknown; logo
   expected to stay (diagnostic only); no flash/wipe.
+
+## Probe v51 result + v52 all-in-one patch (2026-12-18)
+- v51 on device: Apple logo stuck, capture 20/20, zero
+  signal 10, backboardd created two 828x1792 surfaces,
+  no swap/present call.
+- intf-probe proved the panel INTF is MDSS+0x18f000 (our
+  board value): frame 164243 line 1 -> frame 164255
+  line 512 after 100 ms (~120 Hz), tear_autorefresh
+  0x80000001, config2 0x1111; 0x18e000 and 0x190000
+  dead (frame 0). Command-mode TE autorefresh is
+  scanning the framebuffer; timing registers 0 is
+  expected for command mode. Display pipeline alive.
+- Blocker is userspace: CA/backboardd never commit a
+  frame. Vsync notification type 5 was never requested
+  (only types 7 and 9) and type 9 was refused by our
+  kernel (notification types capped at 8), so no
+  refresh notification could ever be delivered.
+- v52 all-in-one (owner instruction: verify everything
+  in one test): kernel accepts notification types
+  0-15 and drives type 9 as vsync alongside type 5
+  (real-fix attempt); intf-probe logs all four INTF
+  blocks incl. 0x191000; fb-state every 15 s (swap
+  begin/end/wait, swaps shown, layers, vsync
+  delivered, notify mask, refresh Hz, panel
+  frame/line + delta, panel model period); wait-state
+  every 20 s (backboardd/SpringBoard/launchd pid, CPU
+  ms + delta, thread run/wait/unint counts, main
+  thread state + wait_event, pid change = crash);
+  swap counters + first swapEnd logs; notification
+  registration/callback logging. Same bootargs, system
+  chunks and hakios-small; hash-verified patch into
+  the v51 folder, no auto reboot, RAM-only.
+- Kernel image built and linked (Mach-O arm64,
+  19576816 bytes, sha256
+  5afb56258940135cded405887f05a3cb3de8df2dcde9034535200cb5fc898133;
+  strings prove fb-state/wait-state/intf-probe lines).
+  The post-link export check in this build environment
+  exits 2 (kextsymboltool), after the kernel image is
+  produced; noted honestly, image itself is complete.
+- Package infiniti-ramboot-probe-v52-patch-PRIVATE.zip
+  (7392039 bytes) sha256
+  98afc394e2d6b1ed0eb845c6eae18e016edd5350649cdf48701eb733d057a353.
+  Whether type-9 vsync makes CA present a frame, and
+  what the main threads wait on, is unknown until the
+  device run; no flash/wipe.

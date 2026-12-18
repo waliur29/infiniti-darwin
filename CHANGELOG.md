@@ -1,5 +1,26 @@
 # Changelog
 
+## v52 all-in-one probe (2026-12-18)
+- v51 result: logo stuck, capture 20/20, zero signal 10,
+  no swap/present. intf-probe proved panel INTF is
+  MDSS+0x18f000 scanning at ~120 Hz in command mode
+  (tear_autorefresh 0x80000001); neighbours dead.
+  Display pipeline alive; userspace never commits.
+- Found: backboardd requested vsync notification
+  types 7 and 9 (never 5); our kernel capped types
+  at 8 and refused type 9, so no refresh could be
+  delivered.
+- v52 (small patch into v51 folder, hash-verified,
+  no auto reboot, RAM-only): accept types 0-15 and
+  drive type 9 as vsync; intf-probe all 4 blocks
+  incl. 0x191000; fb-state every 15 s (swap
+  begin/end/wait, swaps shown, vsync delivered,
+  notify mask, panel frame/line+delta, model
+  period); wait-state every 20 s (backboardd/
+  SpringBoard/launchd pid/CPU/threads/main
+  state+wait_event, pid change = crash); swap and
+  notification logging. Result pending.
+
 ## v51 probe (2026-12-18)
 - v50 result: Apple logo stuck, capture 20/20, zero
   signal 10. display-scan proved step by step: clocks

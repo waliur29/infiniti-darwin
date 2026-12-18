@@ -1,14 +1,17 @@
-# OnePlus 15 (infiniti) RAM boot probe v51 - PRIVATE. Nothing flashed/wiped.
-# v50 result: Apple logo stuck, capture 20/20, zero signal 10.
-# display-scan OK proved clocks on/GDSC powered, but timing
-# engine off and every timing register 0 at intf 0x998f000;
-# no swap/present call, frame never presented.
-# v51 fix: read-only intf-probe diagnostic logs timing/hsync/
-# vsync/config2/status/tear/frame/line for MDSS+0x18e000,
-# 0x18f000, 0x190000 (marker before each block, counters read
-# again after 100 ms). No register writes. Same bootargs,
-# same system chunks/hakios-small. No auto reboot. Stops before
-# oem run unless platform is infiniti.
+# OnePlus 15 (infiniti) RAM boot probe v52 - PRIVATE. Nothing flashed/wiped.
+# v51 result: logo stuck, capture 20/20, zero signal 10.
+# intf-probe proved panel INTF is MDSS+0x18f000, command-mode
+# TE autorefresh scanning at ~120 Hz (frame 164243->164255 in
+# 100 ms), timing regs 0 expected; display pipeline alive.
+# Blocker: userspace never swaps/presents; vsync type 5 never
+# requested (only 7/9, and 9 was REFUSED: types capped at 8).
+# v52 ALL-IN-ONE: accept+drive vsync type 9 (real fix try),
+# intf-probe all 4 blocks incl 0x191000, fb-state every 15 s
+# (swap begin/end/wait, swaps shown, vsync delivered, notify
+# mask, panel frame/line+delta, model period), wait-state
+# every 20 s (backboardd/SpringBoard/launchd pid/CPU/threads/
+# main state+wait_event; pid change = crash), swap counters.
+# Same bootargs/system chunks/hakios-small. No auto reboot.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -28,8 +31,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v51 (RAM only, no flash, no wipe)"
-Log "v50: logo stuck, capture 20/20, zero signal 10; display-scan OK but timing engine off, timing registers 0, frame never presented. v51 fix: read-only intf-probe logs three INTF blocks (0x18e000/0x18f000/0x190000) to prove which one is the panel. Same bootargs fb_scan=1 display_clocks=1. No auto reboot. Stops before oem run unless platform infiniti."
+Log "OnePlus 15 RAM boot probe v52 (RAM only, no flash, no wipe)"
+Log "v51: logo stuck, panel INTF 0x18f000 scanning ~120Hz, no swap/present, vsync type 9 was refused. v52 all-in-one: type 9 vsync accepted+driven, 4-block intf-probe, fb-state 15s, wait-state 20s. Same bootargs. No auto reboot."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {
