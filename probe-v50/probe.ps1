@@ -1,13 +1,15 @@
-# OnePlus 15 (infiniti) RAM boot probe v48 - PRIVATE. Nothing flashed/wiped.
-# v42 result: Apple logo; init/launchd/backboardd/SpringBoard ran,
-# 828x1792 surfaces created, no swap/present/flip/vsync lines,
-# passd crash-looped. Reboot command ACKed but phone stayed on logo;
-# owner cancelled auto reboot - v43 does not reboot at the end.
-# v43 fix: peridot fix11 display/diagnostic bootargs (soft backlight,
-# metal/gpu/gl off, CA double-buffering, swaplog/waitstack/bigstack/
-# sb_layers/bl_trace); log capture extended to 10 minutes.
-# Same proven image/kernel/system chunks. Stops before oem run
-# unless platform is infiniti.
+# OnePlus 15 (infiniti) RAM boot probe v50 - PRIVATE. Nothing flashed/wiped.
+# v49 result: Apple logo stuck, capture 20/20, zero signal 10,
+# backboardd 828x1792 surfaces, no swap/present call. Kernel knew
+# infiniti + display-scan and fb_scan=1 display_clocks=1 were in
+# cmdline; log shows gcc/dispcc/intf1 mapped (display-scan start
+# ran) but no line saying which step failed or succeeded, and
+# display_clocks never ran (it was behind the gpu-a660 gate).
+# v50 fix: kernel logs every display-scan step (gcc cbcr, gdscr,
+# ahb cbcr values; OK line with timing/frame/line) and the
+# display_clocks probe runs before the GPU gate. Same bootargs,
+# same system chunks/hakios-small. No auto reboot. Stops before
+# oem run unless platform is infiniti.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -27,8 +29,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v48 (RAM only, no flash, no wipe)"
-Log "v46: white logo stuck, SpringBoard stable (crash loop cured), frame never presented; kernel did not know infiniti board. v49 fix: display-scan enabled - SM8850 clock offsets from upstream Kaanapali gcc/dispcc drivers (gcc-disp-ahb 0x27004, dispcc gdscr 0x9000, mdss ahb 0x80c4), kernel rebuilt, fb_scan=1 display_clocks=1. No auto reboot. Stops before oem run unless platform infiniti."
+Log "OnePlus 15 RAM boot probe v50 (RAM only, no flash, no wipe)"
+Log "v49: logo stuck, capture 20/20, zero signal 10, frame never presented; display-scan start ran silently and display_clocks was gated off. v50 fix: kernel logs gcc cbcr/gdscr/ahb cbcr values, display-scan OK timing/frame/line, and display_clocks runs before the GPU gate. Same bootargs fb_scan=1 display_clocks=1. No auto reboot. Stops before oem run unless platform infiniti."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {

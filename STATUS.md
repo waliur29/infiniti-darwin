@@ -1314,3 +1314,46 @@ flashed, wiped or repartitioned.
   192f89c6d0947651815241aef0397246df04dca2785534fc0bbfef2370d6aa1b.
   Whether fb_scan finds the panel scan / a frame is
   presented is unknown; no flash/wipe.
+
+## Probe v49 result + v50 display-scan logging (2026-12-18)
+- v49 on device: Apple logo stuck (owner report); probe-log
+  capture complete 20/20, log 519433 bytes, platform
+  infiniti, xnuloader present throughout.
+- v49 log.txt: cmdline carries `fb_scan=1 display_clocks=1`;
+  kernel reports `board: infiniti ...: display-scan` and
+  `adreno: gcc/dispcc/intf1 is at ...`, so
+  hakios_display_scan_start() ran and reached the intf
+  mapping. No `display-scan:`/`display-clocks:`/`panel scan:`
+  line follows, so which step failed or succeeded is not in
+  the log (silent returns). Code trace: the display_clocks
+  probe sat inside hakios_adreno_init() after the
+  HAKIOS_HAS_GPU_A660 gate, which infiniti does not list, so
+  it never ran.
+- Frame still not presented: backboardd created the same
+  two 828x1792 surfaces, no swap/present call followed,
+  zero signal 10, no Home Screen/lock screen. Same place
+  on screen as v46/v48; no regression, no advance.
+- v50 fix (kernel only; same bootargs/system chunks/
+  hakios-small): hakios_display_scan_start() logs every
+  step with values (gcc disp_ahb_cbcr, dispcc
+  mdss_core_gdscr, dispcc mdss_ahb_cbcr, each failure
+  named, and an OK line with timing_engine_en/hsync/
+  vsync/lines/shown/frame/line/video); a later scan stop
+  (ahb clock taken) is logged once; the display_clocks
+  probe moved before the GPU gate so it runs on infiniti
+  (read-only, DISPCC read only if the GCC clock is on).
+  Kernel rebuilt with llvm-23 (TOOLCHAIN=llvm, exit 0,
+  19576280 bytes, sha256
+  a72832955766e342e0a1b43ef5945c23dcfa62bcbd275afda90ff1752e723b2e;
+  strings prove the new display-scan/display-clocks lines
+  plus infiniti/display-scan).
+- v50 small patch into the v49 folder (hash-verified apply
+  over every pre-existing file including the 9 system
+  chunks, no auto reboot): new kernel + probe.ps1 v50
+  text (stale v48 header fixed) + SHA256SUMS; bootargs
+  and board/soc.dtsi byte-identical to v49. Package
+  infiniti-ramboot-probe-v50-patch-PRIVATE.zip (7373873
+  bytes) sha256
+  dad0d4fc6d8659721eee91c50ffa97895b695604d7b5517e53024ee1240a063d.
+  Whether display-scan reaches OK / counters move / a
+  frame is presented is unknown; no flash/wipe.

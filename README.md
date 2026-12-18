@@ -7,7 +7,7 @@ flashing, no wipe, Android stays untouched.
 
 > **⚠️ Experimental — Apple logo reached, no Home Screen yet.**
 
-> **2026-12-18 root-cause review:** v42–v46 stop at the same Apple logo (v46 log verified: SpringBoard crash loop cured, frame still not presented). Logs prove surfaces are created but no swap/present call is ever made, v47 kernel recognised the infiniti board but cmdpanel did nothing (panel not in command mode) and the SpringBoard crash loop returned; v48 removed panel_autorefresh and the crash loop cleared (zero signal 10, log verified), so autorefresh caused the v47 regression; the rebuilt infiniti kernel is cleared. Frame still not presented. v49 enables display-scan: SM8850 is upstream Kaanapali, so the clock offsets come from mainline gcc-kaanapali.c/dispcc-kaanapali.c (gcc-disp-ahb 0x27004, dispcc gdscr 0x9000, mdss ahb 0x80c4); kernel rebuilt, result pending.
+> **2026-12-18 root-cause review:** v42–v46 stop at the same Apple logo (v46 log verified: SpringBoard crash loop cured, frame still not presented). Logs prove surfaces are created but no swap/present call is ever made, v47 kernel recognised the infiniti board but cmdpanel did nothing (panel not in command mode) and the SpringBoard crash loop returned; v48 removed panel_autorefresh and the crash loop cleared (zero signal 10, log verified), so autorefresh caused the v47 regression; the rebuilt infiniti kernel is cleared. Frame still not presented. v49 enabled display-scan (SM8850/Kaanapali clock offsets from mainline gcc-kaanapali.c/dispcc-kaanapali.c); on device the logo stayed, capture 20/20, zero signal 10, frame still not presented, and the log proves display-scan start ran (gcc/dispcc/intf1 mapped) but not which step failed — silent returns — while display_clocks never ran behind the gpu-a660 gate. v50 logs every display-scan step with register values and moves display_clocks before the GPU gate; result pending.
 > On real hardware, UEFI runs, DXE drivers dispatch, the HackiOS
 > loader starts and **USB enumeration works**: probe v33 reached
 > cyan 3 (host connected) and yellow 10 (connected event), with
@@ -203,7 +203,7 @@ a tester, the flow is:
    (`canoe`) and bootloader unlocked state, and only then RAM-boots.
    If anything mismatches, it stops and sends nothing.
 4. Keep USB connected for the whole run (system upload +
-   5 minutes of log capture in v46), record the screen
+   5 minutes of log capture in v50), record the screen
    (photo/video), and send `probe-log.txt`, `loader-log.txt`
    and `log.txt` with the result. The script does not
    auto-reboot at the end.
@@ -268,7 +268,7 @@ CHANGELOG.md         Probe-by-probe summary
 CONTRIBUTING.md      Contribution + evidence rules
 REFS.md              Hardware / reference notes
 .github/             Issue & PR templates, CI checks
-probe-v49/           Current probe launcher script + bootargs
+probe-v50/           Current probe launcher script + bootargs
                      (scripts only; older probe folders are removed
                      at every update — history is in STATUS/CHANGELOG)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source

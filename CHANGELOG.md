@@ -1,5 +1,23 @@
 # Changelog
 
+## v50 probe (2026-12-18)
+- v49 result: Apple logo stuck, capture 20/20, log
+  519433 bytes, zero signal 10, frame still not
+  presented (828x1792 surfaces, no swap/present call).
+  Kernel knew infiniti + display-scan, cmdline had
+  fb_scan=1 display_clocks=1, and gcc/dispcc/intf1
+  mapping lines prove display-scan start ran — but its
+  silent returns left no line saying which step failed
+  or succeeded, and display_clocks never ran because it
+  sat behind the gpu-a660 feature gate infiniti lacks.
+- v50 fix (small patch into the v49 folder, hash-verified
+  apply script, no auto reboot): kernel logs every
+  display-scan step with register values (gcc cbcr,
+  gdscr, ahb cbcr; named failures; OK line with
+  timing/frame/line) and the display_clocks probe runs
+  before the GPU gate. Same bootargs/system chunks.
+  Kernel rebuilt with llvm-23, exit 0. Result pending.
+
 ## v49 probe (2026-12-18)
 - v48 result: Apple logo stuck, capture 20/20, crash cured
   (zero signal 10), frame still not presented. Same place
