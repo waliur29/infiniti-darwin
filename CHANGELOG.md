@@ -1,5 +1,32 @@
 # Changelog
 
+## v53 all-in-one probe (2026-12-18)
+- v52 result: logo stuck, capture 20/20, zero signal 10,
+  no panic. Type-9 vsync fix worked (types 7+9 accepted,
+  mask 0x280, vsyncDelivered +900/15 s = 60 Hz) but
+  swapBegin/swapEnd stayed 2, swapsShown 2, swapWait
+  +1800/15 s; frame still not committed. Panel INTF
+  counter +1808/15 s (~120 Hz), panelModelOk 0 (scan
+  model never set; its printf outcome lines never reached
+  the log). No wait-state line: it was armed only behind
+  the GPU gate infiniti lacks — our package defect, same
+  class as display_clocks before v50. CoreData disk-full
+  x282, effect unknown.
+- v53 (small patch into v52 folder, hash-verified, no
+  auto reboot, RAM-only): wait-state armed unconditionally
+  from framebuffer start (backboardd/SpringBoard/launchd/
+  PosterBoard pid/CPU/threads/main wait; pid change or
+  not-running = crash); panel scan calibration logs every
+  outcome via IOLog and accepts a continuous ~120 Hz
+  readout (readout ~= period) as the panel model, vsync
+  phase-aligned to the panel at the published 60 Hz
+  (every other readout); fb-state extended (last swap
+  age/pid, selector/power/backlight/free-MB state,
+  callback/port pid); first swaps in full via IOLog.
+  Screen: logo most likely stays; lock/Home Screen
+  possible if aligned vsync was the blocker. Result
+  pending.
+
 ## v52 all-in-one probe (2026-12-18)
 - v51 result: logo stuck, capture 20/20, zero signal 10,
   no swap/present. intf-probe proved panel INTF is

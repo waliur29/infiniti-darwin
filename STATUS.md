@@ -1446,3 +1446,79 @@ flashed, wiped or repartitioned.
   Whether type-9 vsync makes CA present a frame, and
   what the main threads wait on, is unknown until the
   device run; no flash/wipe.
+
+## Probe v52 result + v53 all-in-one patch (2026-12-18)
+- v52 on device: Apple logo stuck (owner report); probe-log
+  capture complete 20/20, log 510724 bytes, platform infiniti,
+  xnuloader present throughout, zero signal 10, no panic,
+  no Home Screen/lock screen. pkd/geod crash-loop present.
+- **Type-9 vsync fix worked:** notification types 7+9 accepted
+  (mask 0x280), type 9 callback set, vsyncDelivered
+  765 -> 17866 (+900/15 s = 60 Hz), refreshHz 60. A refresh
+  notification is now delivered; it was not the (only) blocker.
+- Frame still not committed: swapBegin 2, swapEnd 2 (both at
+  the start, backboardd's two 828x1792 surfaces), swapsShown 2,
+  layersShown 0x1, then no swap ever again; swapWait
+  1533 -> 35735 (+1800/15 s = 120/s). Same place on screen as
+  v46/v48-v51; vsync delivery advanced, the frame did not.
+- Panel: INTF MDSS+0x18f000 frame counter +1808/15 s
+  (~120 Hz), tear_autorefresh 0x80000001, timing registers all
+  0, display-scan OK, clocks/GDSC on. panelModelOk 0,
+  periodUs 0: the scan model never set, and no `panel scan`
+  line reached the log (calibration outcomes were printf,
+  which the loader log does not carry), so which outcome
+  happened is unknown from v52 alone. Code trace: calibration
+  rejects readout >= 9/10 period as implausible; a continuous
+  ~120 Hz TE-autorefresh readout takes nearly the whole
+  period, so that rule alone can explain the model staying
+  off, leaving vsync on a free-running 60 Hz timer,
+  phase-unaligned with the panel.
+- **Wait-state never ran (our package defect):** no wait-state
+  line in the log. Code trace: hakios_cputop_start() was
+  called only from HakiosGPUStart(), behind the GPU feature
+  gate; infiniti has display-scan but no GPU feature (gpu=0),
+  so the diagnostic never armed — the same defect class as
+  display_clocks before v50. The v52 run is inconclusive
+  about what backboardd/SpringBoard wait on.
+- CoreData `database or disk is full` x282 in the log;
+  whether it blocks the window server is unknown.
+- v53 all-in-one (owner instruction: verify everything in one
+  test; small hash-verified patch into the v52 folder, same
+  bootargs/system chunks/hakios-small, no auto reboot,
+  RAM-only): wait-state armed unconditionally from the
+  framebuffer start (armed line in log; backboardd/
+  SpringBoard/launchd/PosterBoard pid, CPU, thread run/wait/
+  unint, main state + wait_event; pid change or not-running
+  = crash, first look 5 s then every 20 s); panel scan
+  calibration logs every outcome via IOLog with values
+  (no counters / read failed / no readout / implausible with
+  period+readout / OK) and accepts a continuous readout
+  (readout ~= period, period 45-130 Hz) as the panel model —
+  vsync then phase-aligned to the panel but delivered at the
+  published 60 Hz (every other ~120 Hz readout), not 120 Hz
+  against a 60 Hz CA profile and not a free-running timer;
+  no band-wait scan target for a continuous panel (no dark
+  gap to write in), so no new stall path. fb-state extended
+  (last swap age/pid, selector call counts incl. display
+  power selector + last ask/pid, not-implemented count,
+  backlight backend/level/shown/display-power, free MB,
+  callback mask + callback/port pid for types 7/9), split
+  into short lines (hakios_tl keeps 192 bytes a line; the
+  v52 fb-state line was cut there); first swaps logged in
+  full via IOLog (set/cleared/surfaces/enabled/dest), and
+  the show() first-swap report lines moved from printf to
+  IOLog so they reach the log.
+- Kernel rebuilt exit 0 (llvm-23, Mach-O arm64, 19577456
+  bytes, sha256
+  5a1eb368c1de6326caa87df8bf5eac125c1c3e6d485c00038ff04082d0625d01;
+  strings prove wait-state armed/panel scan/fb-state/
+  swap-present/power-selector lines). Package
+  infiniti-ramboot-probe-v53-patch-PRIVATE.zip (7396108
+  bytes) sha256
+  c0798afb71b46ed9ca9318b58e3e8c67835d02c82d05746c37b89eb13abbeb94.
+  Apply script hash-verifies every pre-existing file
+  including the 9 system chunks and refuses on any mismatch.
+- Screen expectation: most likely the Apple logo stays
+  (userspace still has to commit a frame); if phase-aligned
+  vsync was the missing piece, lock/Home Screen may appear.
+  Unknown until the device run; no flash/wipe.

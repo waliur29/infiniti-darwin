@@ -1,17 +1,30 @@
-# OnePlus 15 (infiniti) RAM boot probe v52 - PRIVATE. Nothing flashed/wiped.
-# v51 result: logo stuck, capture 20/20, zero signal 10.
-# intf-probe proved panel INTF is MDSS+0x18f000, command-mode
-# TE autorefresh scanning at ~120 Hz (frame 164243->164255 in
-# 100 ms), timing regs 0 expected; display pipeline alive.
-# Blocker: userspace never swaps/presents; vsync type 5 never
-# requested (only 7/9, and 9 was REFUSED: types capped at 8).
-# v52 ALL-IN-ONE: accept+drive vsync type 9 (real fix try),
-# intf-probe all 4 blocks incl 0x191000, fb-state every 15 s
-# (swap begin/end/wait, swaps shown, vsync delivered, notify
-# mask, panel frame/line+delta, model period), wait-state
-# every 20 s (backboardd/SpringBoard/launchd pid/CPU/threads/
-# main state+wait_event; pid change = crash), swap counters.
-# Same bootargs/system chunks/hakios-small. No auto reboot.
+# OnePlus 15 (infiniti) RAM boot probe v53 - PRIVATE. Nothing flashed/wiped.
+# v52 result: logo stuck, capture 20/20, zero signal 10, no panic.
+# Type-9 vsync fix WORKED: types 7+9 accepted (mask 0x280), type 9
+# callback set, vsyncDelivered 765->17866 (+900/15 s = 60 Hz).
+# But swapBegin/swapEnd stayed 2 (the first two backboardd
+# surfaces), swapsShown 2, layers 0x1, swapWait +1800/15 s.
+# Panel INTF frame counter +1808/15 s (~120 Hz), tear_autorefresh
+# on, timing regs 0, panelModelOk 0 / periodUs 0 (scan model never
+# set, and its printf lines never reached the log). No wait-state
+# line at all: it was armed only behind the GPU gate (gpu=0 here),
+# our package defect. CoreData disk-full errors x282.
+# v53 ALL-IN-ONE: wait-state armed unconditionally from fb start
+# (backboardd/SpringBoard/launchd/PosterBoard pid/CPU/threads/main
+# wait, pid change or not-running = crash); panel scan calibration
+# logs every outcome via IOLog and accepts a continuous ~120 Hz
+# readout (readout ~= period) as the panel model, vsync then
+# phase-aligned to the panel at the published 60 Hz (every other
+# readout, not a free-running timer, not 120 Hz against a 60 Hz
+# CA profile); fb-state extended (last swap age/pid, selector call
+# counts, power selector, backlight backend/level/shown/power,
+# free MB); first swaps in full (set/cleared/surfaces/dest) via
+# IOLog; notification callback/port pid. Same bootargs/system
+# chunks/hakios-small. No auto reboot.
+# Screen expectation: most likely the Apple logo stays (userspace
+# still has to commit a frame); if phase-aligned vsync was the
+# missing piece, lock/Home Screen may appear. Either way the log
+# now names what backboardd/SpringBoard wait on.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -31,8 +44,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v52 (RAM only, no flash, no wipe)"
-Log "v51: logo stuck, panel INTF 0x18f000 scanning ~120Hz, no swap/present, vsync type 9 was refused. v52 all-in-one: type 9 vsync accepted+driven, 4-block intf-probe, fb-state 15s, wait-state 20s. Same bootargs. No auto reboot."
+Log "OnePlus 15 RAM boot probe v53 (RAM only, no flash, no wipe)"
+Log "v52: logo stuck, type-9 vsync delivered at 60Hz but only 2 swaps ever, panel model never set, wait-state never armed (our defect). v53 all-in-one: wait-state armed from fb start, panel scan model for continuous 120Hz readout with vsync phase-aligned at 60Hz, extended fb-state, first-swap detail. Screen: logo most likely stays; lock/Home Screen possible if aligned vsync was the blocker. Same bootargs. No auto reboot."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {
