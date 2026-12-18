@@ -1225,3 +1225,35 @@ flashed, wiped or repartitioned.
   rebuild — not yet done, so no v47 patch: no real change
   to test. Next: extract MDSS addresses, add the infiniti
   board row with display-scan, rebuild kernel, then v47.
+
+## Probe v47 kernel rebuild + panel autorefresh (2026-12-18)
+- MDSS addresses from the phone DTB: MDSS base 0x9800000
+  (qcom,mdss_mdp@9800000), DSI ctrl0 0x9ac0000, intf
+  0x998f000 (mdp_intf_base = base + sde-intf-off[1]
+  0x18f000), pingpong 0x9909000 (base + sde-pp-off[0]
+  0x109000, entries 0x8000 apart), scanout pipe
+  0x98c0000 (sspp-off[0]), ctl0 0x9820000 (ctl-off[0]).
+  dispcc 0x9ba2000 (qcom,canoe-dispcc). Clock offsets
+  (gcc-disp-ahb, dispcc gdscr/ahb) are not in the DTB and
+  no canoe clock driver is public yet, so the
+  display-scan feature is not listed; nothing invented.
+- Code: infiniti soc.dtsi display { pingpong,
+  pingpong-stride, scanout-pipe, ctl0 }; boards.py,
+  board.h and cmdpanel.c take the pingpong stride from
+  board data (default 0x800). boards.py check ok, gen
+  writes the infiniti row.
+- Kernel rebuilt (exit 0, 20612288 bytes, sha256
+  76662aff99e8037534d53d464b8622d29778697184f744187f103bb12708bb3d;
+  strings prove infiniti row + cmdpanel). Note: this
+  tree has no sunfish package, so the new kernel knows
+  infiniti/peridot/qemu-virt/redmi-note-10-je.
+- v47 small patch (v46 folder, hash-verified apply, no
+  auto reboot): new kernel + board/soc.dtsi + bootargs
+  panel_autorefresh=1 (AD296 is a command-mode panel:
+  frames are sent at tear-effect pulses only with
+  autorefresh on). Package
+  infiniti-ramboot-probe-v47-patch-PRIVATE.zip
+  (7390563 bytes) sha256
+  5d303bc534ef9344245b770806ba4e3e17cd34a49d40e18752a9ed6f0009ec02.
+  Whether the logo clears / a frame is presented is
+  unknown; no flash/wipe.

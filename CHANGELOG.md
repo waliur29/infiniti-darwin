@@ -1,5 +1,20 @@
 # Changelog
 
+## v47 probe (2026-12-18)
+- v46 result: white Apple logo stuck, capture 20/20,
+  SpringBoard crash loop cured (zero signal 10), frame
+  still not presented; kernel did not know the infiniti
+  board. Same place on screen as v42-v44.
+- v47 fix (small patch into the v46 folder, hash-verified
+  apply script, no auto reboot): kernel rebuilt with the
+  infiniti board row and SM8850 MDSS display addresses
+  from the DTB (pingpong 0x9909000, stride 0x8000, intf
+  0x998f000, ctl0 0x9820000); cmdpanel takes the pingpong
+  stride from board data; bootargs add
+  panel_autorefresh=1 for the command-mode AD296 panel.
+  display-scan feature not listed: canoe clock offsets
+  are not public and were not invented. Result pending.
+
 ## v46 result (2026-12-18, log verified, no v47)
 - Capture complete 20/20, white Apple logo stuck. SpringBoard
   SIGBUS loop cured: zero signal 10 (v45: x176). Frame still

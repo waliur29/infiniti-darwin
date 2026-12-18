@@ -19,8 +19,12 @@
 	};
 
 	display {
-		dsi0 = <0x09ac0000>;            // the first DSI controller (cell-index 0), reg "dsi_ctrl"
-		intf1 = <0x0998f000>;           // optional, for "display-scan": the same node's reg "mdp_intf_base"
+		dsi0 = <0x09ac0000>;            // qcom,mdss_dsi_ctrl0@9ac0000 reg "dsi_ctrl" (DTB)
+		intf1 = <0x0998f000>;           // same node reg "mdp_intf_base"; = MDSS 0x9800000 + sde-intf-off[1] 0x18f000
+		pingpong = <0x09909000>;        // MDSS 0x9800000 + qcom,sde-pp-off[0] 0x109000 (DTB)
+		pingpong-stride = <0x8000>;     // qcom,sde-pp-off entries are 0x8000 apart on SM8850, not 0x800
+		scanout-pipe = <0x098c0000>;    // MDSS + qcom,sde-sspp-off[0] 0x2c000 (vig0)
+		ctl0 = <0x09820000>;            // MDSS + qcom,sde-ctl-off[0] 0x20000
 	};
 
 	// The SoC's own pins (TLMM), for the part drivers that drive them: the touch controllers', the speaker
