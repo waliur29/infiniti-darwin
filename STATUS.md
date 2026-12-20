@@ -1897,3 +1897,40 @@ flashed, wiped or repartitioned.
   fb-payload lines, fb-state send/drop and per-pid lines, and
   hakios: gate59 wait_relbuf/render_for_time/collect/summary.
   Device result pending; no flash/wipe.
+
+## Probe v59 result + v60 stub-selector fix (2026-12-20)
+
+- v59 on device: capture 20/20, stripe/logo stuck, no lock/Home
+  Screen. REGRESSION vs v58: swapBegin/swapEnd 0 (was 2),
+  vsyncDelivered 0 (was 17940), callbackMask 0x288 (type-5 VSync
+  bit missing), power 0, graphics 0, gate59 render only 5,
+  collect/wait 0, flags 00 00 00 01, add_vsync_source never
+  called, fb-payload none, signal 11/10 zero, no panic.
+- Root cause proven by dylib disassembly (ours): the gate59 stub
+  kept its selector in w17 across `bl _vsync27_note`; w17 is
+  caller-saved and gate59_fields clobbered it (ldrb w17,[x9,#0x61e],
+  flags byte 0), so dispatch fell through to reloc0 and
+  render_for_time's body never ran. Power/graphics/vsync-source/
+  surface/swap never started. Kernel duration fix innocent
+  (divergence before first vsync send; send/drop 0). Removing
+  CA_FORCE_DOUBLE_BUFFERING unproven either way.
+- v60 (small hash-verified patch into the v59 folder, same system
+  chunks, RAM-only, no auto reboot): stub selector saved to
+  [sp,#88] across the C call and reloaded before dispatch
+  (verified in built dylib: str/ldr w17,[sp,#88] present);
+  gate59 hooks kept; kernel duration fix kept;
+  CA_FORCE_DOUBLE_BUFFERING=1 restored (v58 proven baseline).
+  libhakios 128960 bytes sha256
+  eb9e30f7a8e5ea3e71fb8baab900b1fe27530b6a65a353bb29d2f1f7b854153e;
+  hakios-small 22216704 bytes sha256
+  691e44663762063f9194aa0beba648092ddaca76797e87509b5ef1c3ff3678c4
+  (489 jobs verified). Package
+  infiniti-ramboot-probe-v60-patch-PRIVATE.zip (13650950 bytes,
+  sha256 305170e2fcc55fde6eba409638d2744facdcc885908d2024916781bc2644fc61);
+  apply script hash-verifies every pre-existing file including
+  the 9 system chunks, accepts v59 or v60 replaceable files.
+- Screen expectation: Apple logo may stay; proof of recovery is
+  callbackMask 0x2a8, power 1, graphics 1, vsyncDelivered rising,
+  gate59 wait/collect counts. If duration was the last blocker,
+  swap past 2 and lock/Home Screen may appear. Device result
+  pending; no flash/wipe.

@@ -1,14 +1,20 @@
-# OnePlus 15 (infiniti) RAM boot probe v59 - PRIVATE. Nothing flashed/wiped.
+# OnePlus 15 (infiniti) RAM boot probe v60 - PRIVATE. Nothing flashed/wiped.
+# v60 result: REGRESSION - swap 0 (was 2), vsyncDelivered 0, callbackMask 0x288,
+# power 0, gate59 render only 5, add_vsync_source never called. Removing
+# CA_FORCE_DOUBLE_BUFFERING and/or gate59 hooks broke vsync enable.
+# v60: v60 kernel duration fix KEPT; double buffering restored; gate59
+# hooks kept but stub selector saved across C call (w17 clobber was root cause). Screen: logo may stay; if duration
+# gate was blocker, lock/Home may appear. No auto reboot.
 # v58 result: capture 20/20, Apple logo stuck, relbuf callback set
 # (callbackMask 0x2a8) and delivered 2, vsyncDelivered 17940, but
 # swapBegin/swapEnd stuck at 2, signal 11 zero, backboardd surfaces
 # 1+3 only, SpringBoard/PosterBoard no surfaces, PosterBoard idle.
 # CA stack: vsync_callback -> wait_for_relbuf_info (cond_timedwait most
 # of each period) -> render_for_time/collect.
-# v59 fixes + instruments ALL frame-commit gates in one test:
+# v60 fixes + instruments ALL frame-commit gates in one test:
 # 1. PROVEN BUG: vsync payload 3rd value must be the frame duration
 #    (absolute time); the kernel sent a counter (~0), so the deadline
-#    gate (presentation+duration) took the collect-only path. v59
+#    gate (presentation+duration) took the collect-only path. v60
 #    sends the period. Kernel also logs first-4 vsync/relbuf/frameInfo
 #    payloads (fb-payload), fb-state send/drop counters per type and
 #    per-pid swapBegin/swapEnd/surfaces.
@@ -47,8 +53,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v59 (RAM only, no flash, no wipe)"
-Log "v58: relbuf delivered 2, vsyncDelivered 17940, swap stuck at 2. v59: vsync 3rd value = frame duration (was counter), triple buffering (double-buffer env removed), fb-payload + send/drop + per-pid counters, gate59 hooks on wait_relbuf/render/collect + set_vsync LR. Screen: logo may stay; lock/Home possible if the deadline gate was the blocker. Same system chunks. No auto reboot."
+Log "OnePlus 15 RAM boot probe v60 (RAM only, no flash, no wipe)"
+Log "v58: relbuf delivered 2, vsyncDelivered 17940, swap stuck at 2. v60: vsync 3rd value = frame duration (was counter), triple buffering (double-buffer env removed), fb-payload + send/drop + per-pid counters, gate59 hooks on wait_relbuf/render/collect + set_vsync LR. Screen: logo may stay; lock/Home possible if the deadline gate was the blocker. Same system chunks. No auto reboot."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {

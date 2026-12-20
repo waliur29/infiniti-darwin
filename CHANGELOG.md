@@ -1,5 +1,20 @@
 # Changelog
 
+## v60 probe (2026-12-20)
+
+- v59 on device: capture 20/20, REGRESSION - swap 0 (was 2),
+  vsyncDelivered 0, callbackMask 0x288, power 0, gate59 render
+  only 5, add_vsync_source never called, logo/stripe stuck.
+- Root cause (ours, proven by disassembly): gate59 stub selector
+  in caller-saved w17 was clobbered by gate59_fields across the
+  C call; dispatch fell through to reloc0, render body never ran.
+- v60: selector saved to [sp,#88] across the call (verified in
+  built dylib), gate59 hooks + kernel duration fix kept,
+  CA_FORCE_DOUBLE_BUFFERING=1 restored. Small hash-verified
+  patch into the v59 folder, RAM-only, no auto reboot.
+  Screen: logo may stay; lock/Home possible if duration was
+  the last blocker.
+
 ## v58 probe (2026-12-20)
 
 - v57 on device: capture 20/20, Apple logo stuck, no
