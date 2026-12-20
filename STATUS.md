@@ -2099,3 +2099,246 @@ flashed, wiped or repartitioned.
   progress when this was recorded; gate65 lines, mqTicks/rlTicks
   and swap count from that log are the next evidence to check.
 - RAM-only as always: nothing flashed, wiped or repartitioned.
+
+## Probe v66 — AVFlashlight crash loop (2026-12-21)
+
+- v65 log (20/20, 1312123 bytes): swap 6949, surfaces 6844,
+  vsyncDelivered 17180, windows 14, mqTicks/rlTicks ticking.
+  SpringBoard crash-loops: no /dev/hakios-torch, so inject_sb.c
+  leaves Apple's AVFlashlight (hasFlashlight=NO) and
+  flashlight_check's fresh [[AVFlashlight alloc] init] throws
+  NSGenericException (stack in libhakios-sb.dylib). Spinner =
+  respring loop. UniXNU-peridot has no flashlight handling.
+- v66 fix: gate66 AVFlashlight swizzles in libhakios.dylib
+  (inject_sb.c torch table reused, level no-op, init cannot
+  throw) + bootargs sb_flashlight=0. Dylib 129536 bytes,
+  hakios-small sha256
+  5acdcc69458517921aeed27c1b2dd5ed9591ed7a0099f91046e2f51a3e23b90d
+  (489 jobs verified). Package
+  infiniti-ramboot-probe-v66-patch-PRIVATE.zip (13644581 bytes,
+  sha256 b6dd6133808f482107b4f436ccb040a2f9a5163b527f9fb2b9b69aab7d4b63b9).
+  GitHub not updated: not a proven big change yet.
+- Screen expectation: spinner may stay; Home Screen possible if
+  the crash loop was the blocker. Proof: gate66 log line, no
+  AVFlashlight exception, SpringBoard pid stable.
+
+## Probe v66 result — regression; v67 sent (2026-12-21)
+
+- v66 on device: Apple logo blinking/stuck, no lock screen —
+  regression from v65. Swap only 50 (v65: 6,949); SpringBoard
+  crashed 16 times (signal 10) creating the first CoverSheet
+  date-label font. The gate66 AVFlashlight swizzle was not
+  needed; per the HackiOS reference `sb_flashlight=0` alone was
+  enough to stop the v65 flashlight crash loop.
+- v67 fix: gate66 removed, v65 hakios-small restored exactly
+  (sha256 eb4ecd887e559acbb92a8447ca29b4e37a7e6bb815d6e419c79c3702ba8688dc),
+  only `sb_flashlight=0` kept in bootargs. Same kernel and 9
+  system chunks, RAM-only, no auto reboot, flashlight button
+  grey/unavailable. Package
+  infiniti-ramboot-probe-v67-patch-PRIVATE.zip (13644072 bytes,
+  sha256 59c38a14f88548f4bb61186f708b7509454662f8ac9d9da2bc2b7d4efdff95de),
+  sent to the owner to extract into the v66 folder, apply, then
+  fastboot probe. GitHub not updated: not a proven big change yet.
+- Screen expectation: logo may clear to lock screen / steady
+  screen / Home Screen — not guaranteed. On-device v67 result
+  pending (probe-log/loader-log/log + photo/video).
+
+## Probe v67 result + v68 gate68 patch (2026-12-21)
+
+- v67 on device (owner video + log): Apple logo blinking on/off,
+  no lock screen. Capture 20/20, log 1301681 bytes, platform
+  infiniti. `sb_flashlight=0` worked: no flashlight lines and no
+  NSGenericException (v65 had both). But SpringBoard restarted
+  55 times (55 gate65 installs / 55 distinct SB pids), swap only
+  167 (v65: 6949), surfaces 57, mqTicks/rlTicks 0 in all 56
+  probes, no unlock line and no flashlight (20 s) line - no SB
+  lived to the 10 s unlock / 20 s check. The blinking logo is the
+  SB restart loop (~5.3 s cycle) clearing/recreating surfaces.
+- First SB[32] crashed signal 10 (only SB crash logged; later SBs
+  died ~1 s after start with no crash/SIGKILL log, i.e. clean exit
+  or SIGTERM - kernel logs core-signal crashes and SIGKILLs, and
+  neither appears). Symbolicated against the local Darwin 27 cache
+  (slide 0xbddc000): libobjc protocol-list iterator <-
+  objc_enumerateNextClass <- +[SBTestRecipeRegistrar
+  registerAllTestRecipes] <- -[SBPrototypeController init] <-
+  SBIdleTimerDescriptorFactory _prototypeController/_shouldUseAttentionSensor
+  <- -[SpringBoard _completeStartupAfterMainSceneConnect:].
+  Not the v66 font crash (that one symbolicates to
+  CSProminentTextElementView -> UIFont _variantWeight -> CoreText/
+  CoreGraphics -> libFontParser CreateCache, 16x in v66).
+  accountsd/linkd also signal-10'd once each in v67.
+- v68 (small hash-verified patch into the v67 folder, same kernel
+  and 9 system chunks, RAM-only, no auto reboot, sb_flashlight=0
+  kept, gate66 not restored): gate68 in libhakios, SpringBoard
+  only, installation retried from the probe thread, each hook at
+  most once, mask logged - registerAllTestRecipes no-op (exact v67
+  crash site); SBPrototypeController _createConnection/
+  killSpringBoard/restartSpringBoard log + no-op; UIFont
+  _variantWeight returns 0 without creating a variant font (exact
+  v66 font-crash path); CSProminentTextElementView
+  initWithDate:font:textColor: marker with original called;
+  atexit + SIGTERM/SIGHUP/SIGQUIT/SIGUSR1/SIGUSR2 handlers log
+  si_pid/si_code/pc/lr then default action; main-thread stack
+  sample every 500 ms with unslid frames (v64 sampler) and
+  main-queue/runloop re-queue every 1 s, so a ~1 s SB death still
+  leaves its site. Dylib built -Os to fit the hakios-small extent
+  (129712 bytes, sha256
+  e448a785bbdff576b371ed38fe145503b0214d7dd6bd0ac9d502e77e06e0e914;
+  exports identical to v65, vsync27 stub selector save/reload
+  verified by disassembly); hakios-small 22216704 bytes, sha256
+  816ef157644d865dd5e8d4979cd2a00007019859b5bd0460239695ef8f3371be
+  (489 jobs verified). Package
+  infiniti-ramboot-probe-v68-patch-PRIVATE.zip (13644923 bytes,
+  sha256 954bc462097279fbc8a46f3cf27e1bd36f5c75ee030efe98db38fce4bb436cc7);
+  apply script hash-verifies every pre-existing file including the
+  9 system chunks, accepts v67 or v68 replaceable files, refuses
+  on any mismatch; extraction + hash check verified locally.
+  GitHub not updated: not a proven big change yet.
+- Screen expectation: logo blink may stop and lock screen / steady
+  screen / Home Screen may appear; blinking may also continue -
+  not guaranteed. Proof either way: gate68 installed mask and
+  answered-locally lines, gate68 stack/signal/atexit lines,
+  mqTicks/rlTicks, unlock line, swap past 167, SB pid stable.
+  Device result pending; no flash/wipe.
+
+## Probe v68 result + v69 gate69 patch (2026-12-21)
+
+- v68 on device: logo blinking as before, no lock screen. Capture
+  20/20, log 1312139 bytes. gate68 installed mask 0x7f/0x7f in all
+  49 SpringBoard processes, but no answered-locally, atexit, signal,
+  crash or SIGKILL line: SpringBoard died silently 49 times right
+  after CSProminentTextElementView init + UIFont _variantWeight=0,
+  swap only 149, mqTicks/rlTicks 0, no unlock line. Stack #2 main
+  thread in MobileGestalt/ANE IORegistry mach_msg wait
+  (symbolicated). Our sampler defect: probe thread slept 10 s on
+  even ticks, so only stack #1/#2 per SpringBoard.
+- Community check (owner request): no exact fix for this spot
+  found in HackiOS/UniXNU/OneiOS/community references. Nearest:
+  UniXNU-Pagani statfs volume-ID SpringBoard abort loop (io7
+  withdrew it), darwin-vm BSUIMappedImageCache writable-temp
+  SIGTRAP, OneiOS backboardd GPU-OOM exit restarting SpringBoard.
+  None matches silent death with no crash/SIGKILL log.
+- v69 (small hash-verified patch into the v68 folder, same kernel
+  and 9 system chunks, RAM-only, no auto reboot, sb_flashlight=0
+  kept, gate66 not restored): gate69 on gate68 - 100 ms main-thread
+  sampler (10 s sleep defect fixed), fatal-signal handlers
+  (SIGABRT/SIGBUS/SIGSEGV/SIGTRAP/SIGILL/SIGFPE/SIGSYS),
+  UIApplication/SBRestartManager terminate paths log + no-op,
+  ANEDeviceInfo aneBoardType answered 0 locally,
+  BSUIMappedImageCache init marker. Dylib 129712 bytes sha256
+  80d066e866731ca43ce92415aa735e02aa0942b64109a5dc63b68c3ba19c3497;
+  hakios-small 22216704 bytes sha256
+  580ed79795a21d51df1263cf8ab037d957c9687a64d660cc7173f4fc5d341526
+  (489 jobs verified). Package
+  infiniti-ramboot-probe-v69-patch-PRIVATE.zip (13645455 bytes,
+  sha256 d1d4f0aa6fb11de4d64cd5022f6a0e546747f094d867a926940206359add07d7);
+  extraction + hash check verified locally. GitHub not updated:
+  not a proven big change yet.
+- Screen expectation: logo blink may stop and lock/Home Screen
+  may appear; blinking may also continue - not guaranteed. Proof:
+  gate69 mask/TERMINATE/answered lines, gate68 stack past #2,
+  mqTicks/rlTicks, unlock line, swap past 149, SB pid stable.
+  Device result pending; no flash/wipe.
+
+## Probe v69 result + v70 gate70 patch (2026-12-21)
+
+- v69 on device: logo blinking as before, no lock/Home Screen.
+  Capture 20/20. SpringBoard restarted 58 times, swap only 176,
+  mqTicks/rlTicks 0 in all samples, no unlock line. 606 stack
+  samples: lives 2-58 each died silently at ~1.0 s with no
+  crash/SIGKILL/atexit/signal/TERMINATE log, while other
+  processes' SIGKILL was logged in the same log - a clean
+  _exit()-type death, not at a fixed instruction (54 distinct
+  final stacks). The silent death already existed in v65
+  (lives 3-52); only lives 1-2 reached window/runloop, and that
+  surface presented for swap 6,949. sb_flashlight=0 is not the
+  cause. gate69 mask stuck at 0x46/0x7f (SBRestartManager/ANE
+  hooks never installed); our 100 ms thread_suspend sampler
+  slowed launch - our defect.
+- Owner direction 2026-12-21: set peridot aside, OnePlus only;
+  wants this to be the final fix (no guarantee given).
+- v70 (small hash-verified patch into the v69 folder, same kernel
+  and 9 system chunks, RAM-only, no auto reboot, flash/wipe
+  none): gate70 _exit/exit interpose - in SpringBoard, log the
+  caller (unslid) and refuse the exit so setup-sentinel/
+  migration/watchdog clean-exit instructions cannot kill the
+  launch; other processes get the real function. Launch
+  sentinel clear best-effort; sampler back to 500 ms, install
+  retry every 100 ms, mask log only on change. gate65, gate68,
+  gate69 and sb_flashlight=0 kept. Dylib 129824 bytes sha256
+  e44fc850b85c9a121e28608fb99ce2dbd4f6580c68ef700288e642b63194f0f3;
+  hakios-small 22216704 bytes sha256
+  dd7b0bc60a09e90fa623593a0e19940bfcf9da2de56b0095634deb7fb7dfe426
+  (489 jobs verified). Package
+  infiniti-ramboot-probe-v70-patch-PRIVATE.zip (13608122 bytes,
+  sha256 896f0c113a7e691208c50626c7a0069ddf41993cf8758b77d0c6180a15fd308d);
+  extraction + hash check verified locally; sent to owner
+  2026-12-21 ~04:31 Asia/Dhaka. GitHub not updated: not a proven
+  big change yet.
+- Screen expectation: logo blink may stop and lock/Home Screen
+  may appear; blinking may also continue - not guaranteed, and
+  not a "final fix" until proven on device. Proof: gate70
+  REFUSED lines (who requested exit), mqTicks/rlTicks, unlock
+  line, swap past 176, SpringBoard pid stable. Device result
+  pending; no flash/wipe.
+
+## Probe v70 result + v71 gate71 patch (2026-12-21)
+
+- v70 on device: lock screen steady (photo Sun 20 Dec 10:37,
+  "Swipe up to open"), then spinner again. Capture 20/20,
+  RAM-only. swap 6964, surfaces 6856, vsyncDelivered 17111,
+  backboardd pid 37 stable - frame commit and lock screen
+  presentation proven. SpringBoard exec'd 52 times, gate70
+  armed 52 times, REFUSED 0 times. First two lives reached
+  runloop/unlock (`unlock: asked, answer 0` only there).
+- First life death proven: at 20 s `flashlight_check`'s
+  `[[AVFlashlight alloc] init]` threw NSGenericException
+  (signal 6) despite `sb_flashlight=0` - the shipped
+  libhakios-sb.dylib still instantiates AVFlashlight.
+- Later lives died silently at ~1.2 s, relaunching on the
+  ~5.2 s ThrottleInterval cycle; no crash/atexit/signal/
+  gate70 REFUSED/SIGKILL log. Kernel source check: plain
+  SIGTERM or clean `_exit` leaves no kernel log line here
+  (only signal+reason and SIGKILL are logged), so the silent
+  death is not via exit() - an external SIGTERM-like kill or
+  syscall-level exit is most likely; who sends it is unknown.
+  Dominant final stack symbolicated: main thread in
+  `CAContext connect_remote` mach_msg wait on the
+  SBRecordingIndicatorManager / completeStartup path - a
+  normal startup wait, not the death site. gate69 mask stuck
+  at 0x46/0x7f (SBRestartManager/ANE hooks never installed).
+- v71 (small hash-verified patch into the v70 folder, same
+  kernel and 9 system chunks, RAM-only, no auto reboot,
+  flash/wipe none; gate65/68/69/70 and sb_flashlight=0
+  kept): gate71 - AVFlashlight no-throw swizzle reusing the
+  inject_sb torch-table logic with hasFlashlight/isAvailable
+  NO (not v66's YES/YES variant), SIGTERM/SIGHUP/SIGQUIT/
+  SIGUSR1/SIGUSR2 refused with sender si_pid logged (handler
+  reinstalled and unblocked every 100 ms from the probe
+  thread), `_Exit`/`kill`/`raise` interposed (self-kill
+  refused), startup markers on
+  completeStartupAfterAllEmbeddedScenesConnect and
+  _completeStartupAfterMainSceneConnect: (original called).
+  Dylib built -Oz (-Os pushed __TEXT past a 16K page boundary
+  to 146720 bytes): 130096 bytes, sha256
+  4a4b219ebf3dd66487e24fbac230c987e795570b53f3bde59438328559e9f097,
+  fits the 135168 extent, exports identical to v70, vsync27
+  stub selector save/reload verified by disassembly.
+  hakios-small 22216704 bytes sha256
+  e7a6024b609def65f966a44f2a346d51afc712edc9e34a0e565ac8b898833a30
+  (489 jobs verified). Package
+  infiniti-ramboot-probe-v71-patch-PRIVATE.zip (6241418 bytes,
+  sha256 ee2b7e985d34813c988b7d52476af9c1a299371c8350fec6abfab2b3746fb25e);
+  apply script hash-verifies every pre-existing file
+  including the 9 system chunks, replaces only
+  hakios-small.apfs/probe.ps1/SHA256SUMS.txt, refuses on any
+  mismatch; extraction + hash check verified locally.
+- Screen expectation: lock screen may stay steady and Home
+  Screen may appear; spinner/respring may also continue -
+  not guaranteed. Proof: gate71 signal REFUSED + sender pid,
+  gate71 AVFlashlight install line, startup markers, mq/rl
+  ticks, unlock line, SpringBoard pid stable. Device result
+  pending; no flash/wipe.
+- GitHub: steady lock screen judged a big change (no earlier
+  version proved a steady lock screen past logo/spinner);
+  update to waliur29/infiniti-darwin requested separately.

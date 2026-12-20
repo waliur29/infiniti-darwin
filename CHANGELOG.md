@@ -1,5 +1,104 @@
 # Changelog
 
+## v71 probe prepared — gate71 kill-path refusal (2026-12-21)
+
+- v70 on device: **steady lock screen** (photo Sun 20 Dec 10:37,
+  "Swipe up to open"), then spinner again. Capture 20/20,
+  RAM-only. swap 6964, surfaces 6856, vsyncDelivered 17111,
+  backboardd pid 37 stable — frame commit and lock-screen
+  presentation proven. SpringBoard exec'd 52 times, gate70
+  armed 52 times, REFUSED 0 times; first two lives reached
+  runloop/unlock.
+- First life death proven: at 20 s `flashlight_check`'s
+  `[[AVFlashlight alloc] init]` threw NSGenericException
+  (signal 6) despite `sb_flashlight=0`. Later lives died
+  silently at ~1.2 s on the ~5.2 s relaunch cycle, with no
+  crash/atexit/signal/gate70 REFUSED/SIGKILL log — most likely
+  an external SIGTERM-like kill or syscall-level exit; sender
+  unknown. **Home Screen and touch are not proven.**
+- v71 (small hash-verified patch into the v70 folder, same
+  kernel and 9 system chunks, RAM-only, no auto reboot;
+  gate65/68/69/70 and `sb_flashlight=0` kept): gate71 —
+  AVFlashlight no-throw swizzle (hasFlashlight/isAvailable NO),
+  SIGTERM/SIGHUP/SIGQUIT/SIGUSR1/SIGUSR2 refused with sender
+  si_pid logged, `_Exit`/`kill`/`raise` interposed (self-kill
+  refused), startup markers. Package
+  infiniti-ramboot-probe-v71-patch-PRIVATE.zip (6241418 bytes,
+  sha256 ee2b7e985d34813c988b7d52476af9c1a299371c8350fec6abfab2b3746fb25e).
+  Device result pending; no flash/wipe.
+
+## v70 probe — steady lock screen (2026-12-21)
+
+- v69 on device: logo blinking, no lock/Home Screen.
+  SpringBoard restarted 58 times, swap 176, mqTicks/rlTicks 0.
+  606 stack samples proved lives 2–58 each died silently at
+  ~1.0 s (clean `_exit()`-type death, already present in v65);
+  `sb_flashlight=0` is not the cause. gate69 mask stuck at
+  0x46/0x7f and our 100 ms sampler slowed launch (our defect).
+- v70: gate70 `_exit`/`exit` interpose in SpringBoard (log
+  caller, refuse exit), launch sentinel clear, sampler back to
+  500 ms; gate65/68/69 and `sb_flashlight=0` kept, RAM-only,
+  no auto reboot. Package
+  infiniti-ramboot-probe-v70-patch-PRIVATE.zip (13608122 bytes,
+  sha256 896f0c113a7e691208c50626c7a0069ddf41993cf8758b77d0c6180a15fd308d).
+  Result: steady lock screen (see v71 entry above).
+
+## v69 probe (2026-12-21)
+
+- v68 on device: logo blinking, no lock screen. gate68 mask
+  0x7f/0x7f in all 49 SpringBoard processes, but no
+  answered-locally/atexit/signal/crash/SIGKILL line; silent
+  death right after the CoverSheet date label, swap 149,
+  mqTicks/rlTicks 0. Our sampler slept 10 s on even ticks
+  (our defect). Community check found no exact fix for this
+  spot in HackiOS/UniXNU/OneiOS references.
+- v69: gate69 on gate68 — 100 ms sampler, fatal-signal
+  handlers, terminate paths log + no-op, ANE board type
+  answered locally, image-cache marker; RAM-only, no auto
+  reboot. Package infiniti-ramboot-probe-v69-patch-PRIVATE.zip
+  (13645455 bytes, sha256
+  d1d4f0aa6fb11de4d64cd5022f6a0e546747f094d867a926940206359add07d7).
+
+## v68 probe (2026-12-21)
+
+- v67 on device: logo blinking, no lock screen. `sb_flashlight=0`
+  worked (no flashlight exception), but SpringBoard restarted
+  55 times, swap 167, mqTicks/rlTicks 0. First crash
+  symbolicated to `+[SBTestRecipeRegistrar
+  registerAllTestRecipes]`; later lives died ~1 s after start
+  with no crash/SIGKILL log.
+- v68: gate68 in SpringBoard — test-recipe registrar no-op,
+  kill/restart paths log + no-op, UIFont variant-weight path
+  refused, CoverSheet marker, atexit/signal sender logging,
+  500 ms stack sampler; RAM-only, no auto reboot. Package
+  infiniti-ramboot-probe-v68-patch-PRIVATE.zip (13644923 bytes,
+  sha256 954bc462097279fbc8a46f3cf27e1bd36f5c75ee030efe98db38fce4bb436cc7).
+
+## v67 probe (2026-12-21)
+
+- v66 on device: **regression** — Apple logo blinking/stuck, no
+  lock screen, swap 50 (v65: 6949), SpringBoard crashed 16
+  times (signal 10) creating the first CoverSheet date-label
+  font. The gate66 AVFlashlight swizzle was not needed;
+  `sb_flashlight=0` alone stops the v65 flashlight crash loop.
+- v67: gate66 removed, v65 hakios-small restored exactly, only
+  `sb_flashlight=0` kept; RAM-only, no auto reboot. Package
+  infiniti-ramboot-probe-v67-patch-PRIVATE.zip (13644072 bytes,
+  sha256 59c38a14f88548f4bb61186f708b7509454662f8ac9d9da2bc2b7d4efdff95de).
+
+## v66 probe — AVFlashlight crash loop (2026-12-21)
+
+- v65 log (20/20): swap 6949, surfaces 6844,
+  vsyncDelivered 17180, windows 14, mqTicks/rlTicks ticking.
+  SpringBoard crash-looped: no `/dev/hakios-torch`, so
+  `flashlight_check`'s `[[AVFlashlight alloc] init]` threw
+  NSGenericException. The spinner was the respring loop.
+- v66: gate66 AVFlashlight swizzles + `sb_flashlight=0`,
+  RAM-only, no auto reboot. Package
+  infiniti-ramboot-probe-v66-patch-PRIVATE.zip (13644581 bytes,
+  sha256 b6dd6133808f482107b4f436ccb040a2f9a5163b527f9fb2b9b69aab7d4b63b9).
+  On device it regressed (see v67 entry).
+
 ## v65 probe — past the Apple logo (2026-12-21)
 
 - v64 result: dim logo, swap 2, vsyncDelivered 17938, capture
@@ -24,8 +123,9 @@
   sha256 7a5aa12afe11cd29e1c874bf04aa28dca1f9ba1a2fe07183cd2a6d5bc0d31d28).
 - v65 on device (owner photo + report, 2026-12-21): **Apple logo
   cleared, lock screen passed, spinner spinning on black screen.**
-  Frame commit is happening. Home Screen / touch / spinner cause
-  not yet proven; run log capture still in progress.
+  Frame commit is happening. Home Screen / touch not proven;
+  the log later proved the spinner was a SpringBoard
+  flashlight-exception crash loop (see v66 entry).
 
 ## v64 probe (2026-12-21)
 

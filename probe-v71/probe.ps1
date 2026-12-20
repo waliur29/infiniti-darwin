@@ -1,12 +1,19 @@
-# OnePlus 15 (infiniti) RAM boot probe v65 - PRIVATE. Nothing flashed/wiped.
-# v63 result: logo, swap 2, vsync 17940, displays 1, contexts -1,
-# _impl ptr 0 at detect, SpringBoard main queue/runloop ticks 0 in all
-# 30 probes, PosterBoard frozen, launchd ~60% CPU, no crash.
-# v65: gate65 MCProfileConnection synchronous-XPC wait answered locally in SpringBoard.
-# main-queue/runloop re-queue every tick (attempt counter) +
-# _impl ptr/first 64 bytes/inner CFArray count in backboardd status.
-# CA_ALWAYS_RENDER=1 kept. Same kernel/soc.dtsi/system chunks.
-# Screen: logo will most likely stay; this is diagnostic. No auto reboot.
+# OnePlus 15 (infiniti) RAM boot probe v71 - PRIVATE. Nothing flashed/wiped.
+# v70 result: lock screen steady (photo Sun 20 Dec 10:37, Swipe up to
+# open), then spinner again. swap 6964, surfaces 6856, vsync 17111,
+# backboardd pid37 stable; SpringBoard 52 execs, gate70 REFUSED 0.
+# First SB died at 20s: flashlight_check AVFlashlight init threw
+# NSGenericException despite sb_flashlight=0. Later lives died silently
+# ~1.2s, relaunching on the ~5.2s ThrottleInterval cycle; no crash/
+# atexit/signal/SIGKILL log (plain SIGTERM/clean exit leaves no kernel
+# line here), so an external SIGTERM-like kill is most likely.
+# v71 gate71, all together on gate65/68/69/70 + sb_flashlight=0:
+# AVFlashlight no-throw swizzle (hasFlashlight/isAvailable NO),
+# SIGTERM/HUP/QUIT/USR1/USR2 refused with sender si_pid logged and
+# handler reinstalled+unblocked every 100ms, _Exit/kill/raise
+# interposed (self-kill refused), startup markers. Same kernel/chunks.
+# Screen: lock screen may stay and Home Screen may appear; spinner/
+# respring may also continue - not guaranteed. No auto reboot.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -26,8 +33,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v65 (RAM only, no flash, no wipe)"
-Log "v64: dim logo, swap 2, SB main thread blocked in synchronous MCProfileConnection XPC wait (stack symbolicated). v65: gate65 answers cloud-config/migration queries locally, CA_ALWAYS_RENDER kept; no auto reboot."
+Log "OnePlus 15 RAM boot probe v71 (RAM only, no flash, no wipe)"
+Log "v70: lock screen steady then spinner, swap 6964, SB 52 execs, gate70 REFUSED 0, first SB flashlight exception at 20s, later silent ~1.2s deaths on ~5.2s cycle. v71 gate71: AVFlashlight no-throw, SIGTERM/HUP/QUIT/USR refused with sender logged, _Exit/kill/raise refused, startup markers; gate65/68/69/70 + sb_flashlight=0 kept. Lock screen may stay, Home Screen may appear, not guaranteed. No auto reboot."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {

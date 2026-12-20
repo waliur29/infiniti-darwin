@@ -1,0 +1,1 @@
+cpus=8 bootcpu=7 launchd_unsecure_cache=1 ca_vbl=1 metal=0 gpu=0 gl=0 caenv=CA_DISABLE_BACKDROP_CACHE=1 caenv=CA_DISABLE_FILTER_MERGING=1 caenv=CA_LOG_TRIPLE_BUFFERING=1 swaplog=1 waitstack=1 waitstack=sb bigstack=1 fb_scan=1 display_clocks=1 caenv=CA_ALWAYS_RENDER=1 backlight=2 bl_backend=soft bl_level=1000 bl_trace=1 sb_flashlight=0
