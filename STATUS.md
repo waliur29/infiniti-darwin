@@ -1689,3 +1689,54 @@ flashed, wiped or repartitioned.
   the blocker, lock/Home Screen may appear. Either way the
   power/swapWait selector counts should collapse from 120/s,
   which is itself proof. Device result pending; no flash/wipe.
+
+## Probe v55 result + v56 patch (2026-12-20)
+
+- v55 on device: capture 20/20, log 546933 bytes,
+  platform infiniti, no panic, zero signal 10,
+  CoreData disk-full 0, Apple logo stuck, no
+  lock/Home Screen.
+- Proven fixed: the ReqDCPReset spam is cured --
+  power selector 1 and swapWait 5, against v54
+  ~35903/35895. FrameInfo was armed and delivered
+  (frameInfo 2, fiMask 0x7e).
+- Still blocked: swapBegin/swapEnd stayed 2,
+  vsyncDelivered 0, needSwap 0, relbuf 0,
+  notifyMask 0x288 (types 3/7/9 ports),
+  callbackMask 0x208 (types 3/9). CoreAnimation
+  never enabled VSync (5) or NeedSwap (6).
+- Root cause found by disassembling the Darwin 27
+  QuartzCore: `ca_vbl` / `CA_FORCE_TIMER` is dead in
+  Darwin 27. The AccelServer constructor clears the
+  VBL flag bit (`this+0x61f` bit 1) and no code path
+  sets it, so CA always takes its own CADisplayTimer
+  road and never calls EnableVSync. NeedSwap is not
+  imported by QuartzCore at all, and the Relbuf (7)
+  port has no callback wrapper, so kernel relbuf
+  delivery could never reach CA.
+- v56 (small hash-verified patch into the v55
+  folder, same bootargs/system chunks, no auto
+  reboot, RAM-only): libhakios gains a Darwin 27
+  address-guarded hook, gated by `ca_vbl=1`, that
+  sets the VBL bit in `add_vsync_source` and
+  `set_vsync_enabled` so CA takes the real VSync
+  road; the 489 jobs are unchanged (hakios-small
+  sha256
+  01e2a3f0ac1334e202940686191b13df720999f2f53d250383d7ae60d2120c13).
+  Kernel: relbuf delivered via the stored port
+  refCon with the real SWAP_ID, SupportedFrameInfo
+  output-count bug fixed, setter outputs zeroed,
+  VRR fixed at 60 Hz, selector/GetBlock diagnostics
+  via IOLog (kernel 19594400 bytes, sha256
+  c6f2bd071c6681e73815c0ed28b505e6a1b839bb0a73779bdc6f84da41a6428b).
+  Package infiniti-ramboot-probe-v56-patch-PRIVATE.zip
+  (13649217 bytes) sha256
+  2278be0912e3cdfd1d4b5cfe90b91705bcd25814c3f50e8820fad9f0b899d497;
+  the apply step hash-verifies the existing v55
+  folder before replacing files.
+- Screen expectation: the Apple logo may stay (the
+  hook may not install, or a pending-update/display
+  gate may still block the commit -- the log will
+  say); if the VBL road was the blocker, lock/Home
+  Screen may appear. Device result pending; no
+  flash/wipe.

@@ -7,7 +7,7 @@ flashing, no wipe, Android stays untouched.
 
 > **⚠️ Experimental — Apple logo reached, no Home Screen yet.**
 
-> **2026-12-18 root-cause review:** v42–v46 stop at the same Apple logo (v46 log verified: SpringBoard crash loop cured, frame still not presented). Logs prove surfaces are created but no swap/present call is ever made, v47 kernel recognised the infiniti board but cmdpanel did nothing (panel not in command mode) and the SpringBoard crash loop returned; v48 removed panel_autorefresh and the crash loop cleared (zero signal 10, log verified), so autorefresh caused the v47 regression; the rebuilt infiniti kernel is cleared. Frame still not presented. v49 enabled display-scan (SM8850/Kaanapali clock offsets from mainline gcc-kaanapali.c/dispcc-kaanapali.c); on device the logo stayed, capture 20/20, zero signal 10, frame still not presented, and the log proves display-scan start ran (gcc/dispcc/intf1 mapped) but not which step failed — silent returns — while display_clocks never ran behind the gpu-a660 gate. v50 proved display-scan step by step on device: clocks on, GDSC powered, scan OK — but timing_engine_en 0 and every timing register 0 (frame 59296, line 1), no panel-scan calibration, no swap/present call, logo stayed. INTF register offsets verified exact against mainline dpu_hw_intf.c, but the panel INTF base is unproven (mainline intf_1 0x18e000 vs DSI ctrl0 mdp_intf_base 0x998f000); v51 proved the panel INTF is MDSS+0x18f000, command-mode TE autorefresh scanning at ~120 Hz (frame 164243->164255 in 100 ms, tear_autorefresh 0x80000001); the display pipeline is alive and timing registers reading 0 is expected for command mode. The blocker is userspace never swapping/presenting, and vsync notification type 9 (requested by backboardd, type 5 never requested) was refused by our kernel's 8-type cap. v52 proved the type-9 vsync fix on device (types 7+9 accepted, vsync delivered at 60 Hz) but only 2 swaps were ever made and the logo stayed; the panel scan model never set (continuous ~120 Hz readout rejected as implausible, outcome lines lost as printf) and wait-state never armed (it sat behind the GPU gate infiniti lacks — our defect). v53 was an all-in-one patch (wait-state armed from the framebuffer start, panel scan calibration logging, extended fb-state, first-swap detail); on device the logo stayed, capture 20/20, wait-state ran (backboardd/SpringBoard pids stable, main threads waiting, CPU still rising) but only 2 swaps were ever made. Its panel scan calibration failed with `last frame 0 line 0` while the same INTF counter moves at ~120 Hz: scanCalibrate() sets its 100 ms deadline before hakios_display_scan_start(), whose intf-probe sleeps 100 ms, so the calibration loop never ran and the continuous panel model was never tested (our defect). v54 reset that deadline after scan start and on device the panel scan passed (121 Hz, modelOk 1, phase-aligned vsync, vsyncDelivered 17946) yet only 2 swaps were ever made and the logo stayed. Disassembling the Darwin 27 IOMobileFramebuffer.framework then found the real defect (ours, since v52): notification type 9 is ReqDCPReset, not vsync (vsync is type 5, NeedSwap 6, Relbufinfo 7, FrameInfo 3), so the kernel had been telling CoreAnimation to reset the display 60 times a second; IsMainDisplay also answered 0, GetDisplayArea 0x0 and SupportedFrameInfo 0 tags. v55 never sends type 9, drives vsync type 5 with NeedSwap on the refresh timer, sends Relbufinfo/FrameInfo after each swap and fixes those selector answers; kernel rebuilt and patch packaged, device result pending, and the Apple logo may still stay until CoreAnimation enables vsync/need-swap and commits a frame.
+> **2026-12-20 root-cause review:** v42–v46 stop at the same Apple logo (v46 log verified: SpringBoard crash loop cured, frame still not presented). Logs prove surfaces are created but no swap/present call is ever made, v47 kernel recognised the infiniti board but cmdpanel did nothing (panel not in command mode) and the SpringBoard crash loop returned; v48 removed panel_autorefresh and the crash loop cleared (zero signal 10, log verified), so autorefresh caused the v47 regression; the rebuilt infiniti kernel is cleared. Frame still not presented. v49 enabled display-scan (SM8850/Kaanapali clock offsets from mainline gcc-kaanapali.c/dispcc-kaanapali.c); on device the logo stayed, capture 20/20, zero signal 10, frame still not presented, and the log proves display-scan start ran (gcc/dispcc/intf1 mapped) but not which step failed — silent returns — while display_clocks never ran behind the gpu-a660 gate. v50 proved display-scan step by step on device: clocks on, GDSC powered, scan OK — but timing_engine_en 0 and every timing register 0 (frame 59296, line 1), no panel-scan calibration, no swap/present call, logo stayed. INTF register offsets verified exact against mainline dpu_hw_intf.c, but the panel INTF base is unproven (mainline intf_1 0x18e000 vs DSI ctrl0 mdp_intf_base 0x998f000); v51 proved the panel INTF is MDSS+0x18f000, command-mode TE autorefresh scanning at ~120 Hz (frame 164243->164255 in 100 ms, tear_autorefresh 0x80000001); the display pipeline is alive and timing registers reading 0 is expected for command mode. The blocker is userspace never swapping/presenting, and vsync notification type 9 (requested by backboardd, type 5 never requested) was refused by our kernel's 8-type cap. v52 proved the type-9 vsync fix on device (types 7+9 accepted, vsync delivered at 60 Hz) but only 2 swaps were ever made and the logo stayed; the panel scan model never set (continuous ~120 Hz readout rejected as implausible, outcome lines lost as printf) and wait-state never armed (it sat behind the GPU gate infiniti lacks — our defect). v53 was an all-in-one patch (wait-state armed from the framebuffer start, panel scan calibration logging, extended fb-state, first-swap detail); on device the logo stayed, capture 20/20, wait-state ran (backboardd/SpringBoard pids stable, main threads waiting, CPU still rising) but only 2 swaps were ever made. Its panel scan calibration failed with `last frame 0 line 0` while the same INTF counter moves at ~120 Hz: scanCalibrate() sets its 100 ms deadline before hakios_display_scan_start(), whose intf-probe sleeps 100 ms, so the calibration loop never ran and the continuous panel model was never tested (our defect). v54 reset that deadline after scan start and on device the panel scan passed (121 Hz, modelOk 1, phase-aligned vsync, vsyncDelivered 17946) yet only 2 swaps were ever made and the logo stayed. Disassembling the Darwin 27 IOMobileFramebuffer.framework then found the real defect (ours, since v52): notification type 9 is ReqDCPReset, not vsync (vsync is type 5, NeedSwap 6, Relbufinfo 7, FrameInfo 3), so the kernel had been telling CoreAnimation to reset the display 60 times a second; IsMainDisplay also answered 0, GetDisplayArea 0x0 and SupportedFrameInfo 0 tags. v55 never sends type 9, drives vsync type 5 with NeedSwap on the refresh timer, sends Relbufinfo/FrameInfo after each swap and fixes those selector answers; on device (2026-12-20) the DCP-reset spam was cured (power selector 1, swapWait 5, vs v54 ~35903/35895), FrameInfo was armed and delivered twice (fiMask 0x7e), capture 20/20, log 546933 bytes, platform infiniti, no panic, zero signal 10, CoreData disk-full 0 — but swap stayed 2, vsync/needSwap/relbuf stayed 0 (notifyMask 0x288, callbackMask 0x208) and the Apple logo stayed with no lock/Home Screen. Disassembling the Darwin 27 QuartzCore then found the next blocker: `ca_vbl`/`CA_FORCE_TIMER` is dead in Darwin 27, the AccelServer constructor clears the VBL flag bit (`this+0x61f` bit 1) and no code path sets it, so CoreAnimation always takes its own timer road and never calls EnableVSync; NeedSwap is not even imported, and the Relbuf port has no callback. v56 adds a libhakios Darwin 27 address-guarded hook (gated by `ca_vbl=1`) that sets the VBL bit in `add_vsync_source`/`set_vsync_enabled`, plus kernel relbuf port-refCon delivery with the real SWAP_ID, a SupportedFrameInfo output-count bug fix, zeroed setter outputs, VRR fixed at 60 Hz and selector/GetBlock IOLog diagnostics; small hash-verified patch into the v55 folder, RAM-only, no auto reboot, device result pending. Screen expectation: the Apple logo may stay; lock/Home Screen is possible if the VBL road was the blocker.
 > On real hardware, UEFI runs, DXE drivers dispatch, the HackiOS
 > loader starts and **USB enumeration works**: probe v33 reached
 > cyan 3 (host connected) and yellow 10 (connected event), with
@@ -73,7 +73,8 @@ flashing, no wipe, Android stays untouched.
 > with the 489-job fix10 image (peridot-proven stable
 > SpringBoard; swaplog/bigstack kept, sb_layers diagnostic
 > not in this image), log capture 5 minutes, no auto
-> reboot; result pending. Full history is in
+> reboot; on device the crash loop cleared (zero
+> signal 10) and the logo stayed. Full history is in
 > [`STATUS.md`](STATUS.md). Nothing in this repository is a
 > finished iOS installer. Do not expect a Home Screen yet.
 
@@ -162,11 +163,14 @@ in [`STATUS.md`](STATUS.md); summary in
 - ❌ Home Screen / lock screen UI: v42 reached the
   Apple logo and SpringBoard, but no swap/present/
   flip/vsync lines appeared (frame not presented) and
-  passd crash-looped (13 crashes). v43 added fix11 diagnostics (swap never called); v44 ca_vbl
-  took effect but still no present; v45 combined ca_vbl with
-  soft backlight and SpringBoard SIGBUS crash-looped
-  (16 crashes); v46 drops soft backlight and uses the
-  489-job fix10 hakios-small image; proof pending.
+  passd crash-looped (13 crashes). v43–v54 diagnostics
+  proved the panel pipeline alive (~120 Hz scan) while
+  swap stayed at 2; v55 cured the ReqDCPReset spam
+  (power 1, swapWait 5) and delivered FrameInfo, but
+  CoreAnimation never enabled VSync/NeedSwap and the
+  logo stayed. v56 hooks the Darwin 27 VBL flag via
+  libhakios so CA takes the real VSync road; device
+  result pending.
 - ❌ iPhone 18 Pro Max (`iPhone19,7`) identity — no DeviceTree/IPSW
   identity for it is available here, so no fake identity is used.
   Current known profile work is based on `iPhone12,1`.
@@ -198,12 +202,16 @@ a tester, the flow is:
 
 1. Extract the package zip into a **fresh folder** — never mix files
    from an older folder (old scripts/bootargs invalidate runs).
+   Exception: a small hash-verified patch (current: v56) is applied
+   into the previous version's folder (v55) exactly as its
+   instructions say; the apply step hash-verifies every existing
+   file and refuses on any mismatch.
 2. Put the phone in fastboot mode and connect USB.
 3. Run `1-probe.cmd`. It verifies SHA256 hashes, checks product
    (`canoe`) and bootloader unlocked state, and only then RAM-boots.
    If anything mismatches, it stops and sends nothing.
 4. Keep USB connected for the whole run (system upload +
-   5 minutes of log capture in v51), record the screen
+   5 minutes of log capture in v56), record the screen
    (photo/video), and send `probe-log.txt`, `loader-log.txt`
    and `log.txt` with the result. The script does not
    auto-reboot at the end.
@@ -268,7 +276,7 @@ CHANGELOG.md         Probe-by-probe summary
 CONTRIBUTING.md      Contribution + evidence rules
 REFS.md              Hardware / reference notes
 .github/             Issue & PR templates, CI checks
-probe-v54/           Current probe launcher script + bootargs
+probe-v56/           Current probe launcher script + bootargs
                      (scripts only; older probe folders are removed
                      at every update — history is in STATUS/CHANGELOG)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source
@@ -338,7 +346,7 @@ git merge upstream/main   # or: git rebase upstream/main
 | Cyan blocks below stage row | USB sub-stages: 1 loop, 2 handle_event, 3 connected, 4 command |
 | PC shows `xnuloader` fastboot after stage 6 | USB enumeration works (proven v33) — payload staging is next |
 | Phone stuck on stripes | Hold Power to force-restart; Android returns, nothing was flashed |
-| Stuck Apple logo (v42) | Userspace/SpringBoard ran but no frame was presented; send logs + photo, force-restart with Power |
+| Stuck Apple logo (v42–v55) | Userspace/SpringBoard ran but no frame was presented; send logs + photo, force-restart with Power |
 
 ## What is NOT in this repository
 

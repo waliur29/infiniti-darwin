@@ -1,5 +1,43 @@
 # Changelog
 
+## v56 probe (2026-12-20)
+- v55 result: Apple logo stuck, no lock/Home Screen,
+  capture 20/20, log 546933 bytes, platform infiniti,
+  no panic, zero signal 10, CoreData disk-full 0.
+  DCP-reset spam cured: power selector 1, swapWait 5
+  (v54 ~35903/35895). FrameInfo armed and delivered
+  (2, fiMask 0x7e), but swapBegin/swapEnd stayed 2,
+  vsyncDelivered 0, needSwap 0, relbuf 0,
+  notifyMask 0x288, callbackMask 0x208 -- CoreAnimation
+  never enabled VSync/NeedSwap.
+- Root cause (Darwin 27 QuartzCore disassembly):
+  `ca_vbl` / `CA_FORCE_TIMER` is dead in Darwin 27;
+  the AccelServer constructor clears the VBL flag bit
+  (`this+0x61f` bit 1) and no writer sets it, so CA
+  always uses its own CADisplayTimer road and never
+  calls EnableVSync; NeedSwap is not imported by
+  QuartzCore at all; the Relbuf (7) port has no
+  callback wrapper, so relbuf delivery never happened.
+- v56 (small hash-verified patch into the v55 folder,
+  same bootargs/system chunks, no auto reboot,
+  RAM-only): libhakios Darwin 27 address-guarded hook
+  gated by `ca_vbl=1` sets the VBL bit in
+  `add_vsync_source`/`set_vsync_enabled` (489 jobs
+  unchanged; hakios-small sha256
+  01e2a3f0ac1334e202940686191b13df720999f2f53d250383d7ae60d2120c13);
+  kernel delivers relbuf via the stored port refCon
+  with the real SWAP_ID, fixes the SupportedFrameInfo
+  output-count bug, zeroes setter outputs, fixes VRR
+  at 60 Hz, and IOLogs selector/GetBlock diagnostics
+  (kernel 19594400 bytes, sha256
+  c6f2bd071c6681e73815c0ed28b505e6a1b839bb0a73779bdc6f84da41a6428b).
+  Package infiniti-ramboot-probe-v56-patch-PRIVATE.zip
+  (13649217 bytes, sha256
+  2278be0912e3cdfd1d4b5cfe90b91705bcd25814c3f50e8820fad9f0b899d497).
+  Screen: Apple logo may stay; lock/Home Screen
+  possible if the VBL road was the blocker. Result
+  pending; no flash/wipe.
+
 ## v55 probe (2026-12-18)
 - v54 result: Apple logo stuck, capture 20/20, log 568632
   bytes, no panic, zero signal 10, no Home Screen. Panel scan

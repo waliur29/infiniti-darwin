@@ -1,27 +1,27 @@
-# OnePlus 15 (infiniti) RAM boot probe v55 - PRIVATE. Nothing flashed/wiped.
-# v54 result: logo stuck, capture 20/20, panel scan OK (121 Hz,
-# modelOk 1, phase-aligned vsync), vsyncDelivered 17946, but
-# swapBegin/swapEnd stayed 2, zero signal 10, CoreData disk-full x40.
-# Root cause found by disassembling IOMobileFramebuffer.framework
-# (Darwin 27): notification type 9 is ReqDCPReset, not vsync --
-# vsync is type 5, NeedSwap 6, Relbufinfo 7, FrameInfo 3. Since v52
-# the kernel sent type 9 at 60 Hz, so CoreAnimation reset the
-# display 60x/s (req_dcp_reset_callback -> set_power_state;
-# swapWait/power selectors at 120/s) and never committed a frame.
-# CA also never enabled VSync/NeedSwap/FrameInfo, IsMainDisplay
-# (selector 18) answered 0, GetDisplayArea (29) answered 0x0, and
-# SupportedFrameInfo (74) answered 0 tags (frame info disabled).
-# v55 (kernel only; same bootargs/system chunks/hakios-small):
-# type 9 never sent; vsync type 5 only, NeedSwap rides the refresh
-# timer, Relbufinfo + FrameInfo follow each swap; IsMainDisplay=1,
-# GetDisplayArea=display size, gamma table stored/returned,
-# SupportedFrameInfo lists 7 timestamp tags, ChangeFrameInfo mask
-# recorded; fb-state shows per-type delivered counts + callback
-# pids + frame-info mask. No auto reboot.
-# Screen expectation: logo may still stay if CA still does not
-# enable vsync/need-swap or commit; if the DCP-reset spam / main-
-# display / frame-info answers were the blocker, lock/Home Screen
-# may appear. Either way power/swapWait counts should collapse.
+# OnePlus 15 (infiniti) RAM boot probe v56 - PRIVATE. Nothing flashed/wiped.
+# v55 result: capture 20/20, log 546933 bytes, platform infiniti,
+# no panic, zero signal 10, CoreData disk-full 0, Apple logo stuck,
+# no Home/lock screen. DCP-reset spam cured: power selector 1,
+# swapWait 5 (v54: ~35903/35895). FrameInfo armed+delivered (2),
+# fiMask 0x7e. But swapBegin/swapEnd stayed 2, vsyncDelivered 0,
+# needSwap 0, relbuf 0, notifyMask 0x288 (types 3/7/9 ports),
+# callbackMask 0x208 (3/9): CA never enabled VSync/NeedSwap.
+# Root cause (Darwin 27 QuartzCore disassembly): CA_FORCE_TIMER /
+# ca_vbl is dead in 27; AccelServer ctor clears the VBL flag bit
+# (this+0x61f bit1) and no code path sets it, so CA always uses
+# its own CADisplayTimer and never EnableVSync; NeedSwap is not
+# even imported by QuartzCore. Relbuf (7) has a port but no
+# callback wrapper, so kernel relbuf delivery never happened.
+# v56 (kernel + hakios-small; same bootargs/system chunks):
+# libhakios Darwin-27 hook (gated by ca_vbl=1, address-guarded)
+# sets the VBL bit in add_vsync_source/set_vsync_enabled so CA
+# takes the real VSync road; kernel delivers relbuf via the
+# stored port refCon, uses the real SWAP_ID, fixes the
+# SupportedFrameInfo output-count bug, zeroes setter outputs,
+# sets VRR min/max 60Hz, and IOLogs selector/GetBlock diagnostics.
+# No auto reboot. Screen: logo may stay (pending-update/display
+# gate may still block, or hook may not install - log will say);
+# if the VBL road was the blocker, lock/Home Screen may appear.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -41,8 +41,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v55 (RAM only, no flash, no wipe)"
-Log "v54: logo stuck, panel scan OK 121Hz modelOk1, vsyncDelivered 17946, swap stayed 2. Root cause: notification type 9 is ReqDCPReset, not vsync (vsync=5, NeedSwap=6, Relbufinfo=7, FrameInfo=3); kernel sent type 9 at 60Hz since v52, CA reset display 60x/s. v55: type 9 never sent, vsync type 5 + NeedSwap on refresh timer, Relbufinfo/FrameInfo after swap, IsMainDisplay=1, DisplayArea fixed, SupportedFrameInfo 7 tags. Screen: logo may stay; lock/Home possible if that was the blocker. Same bootargs. No auto reboot."
+Log "OnePlus 15 RAM boot probe v56 (RAM only, no flash, no wipe)"
+Log "v55: DCP-reset spam cured (power 1, swapWait 5), frameInfo 2, but swap stayed 2, vsync/needSwap/relbuf 0 - Darwin27 CA never enables VSync (VBL flag cleared, timer road). v56: libhakios hook sets VBL bit (ca_vbl=1 gated), kernel relbuf port delivery + real swap ID + SupportedFrameInfo fix + selector diagnostics. Screen: logo may stay; lock/Home possible if VBL road was the blocker. Same bootargs. No auto reboot."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {
