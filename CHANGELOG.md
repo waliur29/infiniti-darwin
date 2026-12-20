@@ -1,5 +1,64 @@
 # Changelog
 
+## v58 probe (2026-12-20)
+
+- v57 on device: capture 20/20, Apple logo stuck, no
+  lock/Home Screen. The backboardd crash is cured
+  (zero signal 11/10), the vsync27 hook fired and
+  vsyncDelivered reached 17937 (60 Hz) -- but
+  swapBegin/swapEnd stayed 2, only 2 surfaces,
+  relbufSuppressed 2, callbackMask 0x228 (no type-7
+  Relbufinfo callback), notifyMask 0x288.
+- Root cause 1 (ours): the kernel never published
+  the SupportRelbufInfoCb property, so the
+  framework's IOMobileFramebufferRelbufInfo API
+  answered "unsupported", CoreAnimation never set
+  the relbuf callback, and the double-buffer pool's
+  2 buffers were never released.
+- Root cause 2 (ours): the vsync payload was
+  [now, now, counter]; the second value is the
+  presentation time and must be now+period, or
+  CoreAnimation's deadline gate holds the commit.
+- v58 (small hash-verified patch into the v57
+  folder, same bootargs/system chunks, no auto
+  reboot, RAM-only): kernel publishes
+  SupportRelbufInfoCb=1 (OSNumber, 32-bit) before
+  registerService() (zero-callout suppression kept
+  as a safety net; the 5-argument relbuf payload
+  was already right); vsync presentation time is
+  now+period from refreshHz; SwapWait writes
+  mach_absolute_time() to out[0] (it wrote nothing
+  before). libhakios vsync27 stub preserves
+  x16/x17 (pushed before w17 becomes the stub
+  selector, restored before the relocated
+  instructions; verified by disassembly). The CA
+  vsync-callback/schedule/commit entry-count
+  diagnostic was left out: those Darwin 27 entry
+  addresses are not proven, and guessing hook
+  addresses risks a crash that would waste the run.
+  Kernel rebuilt exit 0 (llvm-23 via xnu-clang,
+  Mach-O arm64, 19594504 bytes, sha256
+  4c356c0fae2e8c211150b76c2e33e0a7f991fb6672489e424df55508144549a1;
+  strings prove SupportRelbufInfoCb). libhakios
+  135120 bytes, sha256
+  1fa14c875be2afe48ce268d2c11f8d4ecc8aab20a810a12f9114bab0ea0992e6;
+  hakios-small 22216704 bytes, sha256
+  4bee93a6dd3a7344d84a95f33434e9ce9daadfca61f042fa233680ad30021a48
+  (489 jobs verified). Package
+  infiniti-ramboot-probe-v58-patch-PRIVATE.zip
+  (13643052 bytes, sha256
+  90fb0b538b166839ff33f42de1d5e113ecac602d6be98cb01831bba022b99757);
+  apply script hash-verifies every pre-existing
+  file including the 9 system chunks and refuses
+  on any mismatch.
+- Screen expectation: the Apple logo may stay; if
+  relbuf release and the presentation time were the
+  blockers, lock/Home Screen may appear. The proof
+  to read in fb-state: callbackMask gaining the
+  type-7 bit (0x80), relbuf delivered instead of
+  suppressed, swap rising past 2. Device result
+  pending; no flash/wipe.
+
 ## v57 probe (2026-12-20)
 
 - v56 on device: capture 20/20, log 244193 bytes,

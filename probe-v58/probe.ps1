@@ -1,19 +1,26 @@
-# OnePlus 15 (infiniti) RAM boot probe v57 - PRIVATE. Nothing flashed/wiped.
-# v56 result: capture 20/20, log 244193 bytes, platform infiniti,
-# Apple logo stuck. vsync27 hook installed and fired (flags 0x1->0x3),
-# VSync callback set, swapBegin/swapEnd rose 2 -> 15, relbuf 15,
-# frameInfo 15 -- but every backboardd crashed after its first swap
-# (15 restarts, signal 11 pc 0) and vsyncDelivered stayed 0.
-# Root cause (ours): relbuf has a port but no callback and its port
-# refCon is 0; v56 put that refCon in the async callout slot, so
-# backboardd called address 0. And VSync has a callback but no port
-# of its own (ports only for types 3/7/9), so it was never sent.
-# v57 (kernel only; same hakios-small/bootargs/system chunks):
-# never send a notification with a zero callout (relbuf suppressed
-# and counted as relbufSuppressed in fb-state); VSync/NeedSwap are
-# delivered on the shared registered notification port.
-# No auto reboot. Screen: logo may stay; if the crash + missing
-# vsync were the blockers, lock/Home Screen may appear.
+# OnePlus 15 (infiniti) RAM boot probe v58 - PRIVATE. Nothing flashed/wiped.
+# v57 result: capture 20/20, Apple logo stuck, backboardd crash cured
+# (zero signal 11/10), vsync27 hook fired, vsyncDelivered 17937 (60 Hz),
+# but swapBegin/swapEnd stuck at 2, only 2 surfaces, relbufSuppressed 2,
+# callbackMask 0x228 (no type-7 Relbufinfo callback), notifyMask 0x288.
+# Root causes (ours, both fixed together in v58):
+# 1. The kernel never published the SupportRelbufInfoCb property, so the
+#    framework's IOMobileFramebufferRelbufInfo API answered "unsupported",
+#    CoreAnimation never set the relbuf callback, and the double-buffer
+#    pool's 2 buffers were never released. v58 publishes
+#    SupportRelbufInfoCb=1 (OSNumber) before registerService(); the
+#    zero-callout suppression stays as a safety net.
+# 2. The vsync payload was [now, now, counter]; the second value is the
+#    presentation time and must be now+period, or CoreAnimation's
+#    deadline gate holds the commit. v58 sends now+period (refreshHz).
+# 3. SwapWait never wrote out[0]; v58 answers mach_absolute_time().
+# 4. libhakios vsync27 stub now preserves x16/x17 (pushed before w17
+#    becomes the stub selector, restored before the relocated code).
+#    No new CA entry hooks: their Darwin 27 addresses are not proven,
+#    so that diagnostic was left out rather than guessed.
+# Same bootargs/system chunks. No auto reboot.
+# Screen: logo may stay; if the relbuf callback + presentation time
+# were the blockers, lock/Home Screen may appear.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -33,8 +40,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v57 (RAM only, no flash, no wipe)"
-Log "v56: vsync27 hook fired, VSync callback set, swap 2->15, relbuf/frameInfo 15, but every backboardd crashed after first swap (signal 11 pc 0, zero-callout relbuf) and vsyncDelivered 0 (no VSync port). v57 kernel: never send zero-callout notifications (relbuf suppressed+counted), VSync/NeedSwap on shared port. Screen: logo may stay; lock/Home possible if crash+missing vsync were the blockers. Same bootargs/hakios-small. No auto reboot."
+Log "OnePlus 15 RAM boot probe v58 (RAM only, no flash, no wipe)"
+Log "v57: crash cured, vsyncDelivered 17937 (60 Hz), but swap stuck at 2, relbufSuppressed 2, callbackMask 0x228 (no relbuf callback). v58 kernel: SupportRelbufInfoCb=1 property before registerService, vsync presentation time now+period, SwapWait writes out[0]; libhakios stub preserves x16/x17. Screen: logo may stay; lock/Home possible if relbuf release + presentation time were the blockers. Same bootargs/system chunks. No auto reboot."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {
