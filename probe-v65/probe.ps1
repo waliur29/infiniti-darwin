@@ -1,39 +1,12 @@
-# OnePlus 15 (infiniti) RAM boot probe v61 - PRIVATE. Nothing flashed/wiped.
-# v60 result: REGRESSION - swap 0 (was 2), vsyncDelivered 0, callbackMask 0x288,
-# power 0, gate59 render only 5, add_vsync_source never called. Removing
-# CA_FORCE_DOUBLE_BUFFERING and/or gate59 hooks broke vsync enable.
-# v60: v60 kernel duration fix KEPT; double buffering restored; gate59
-# hooks kept but stub selector saved across C call (w17 clobber was root cause). Screen: logo may stay; if duration
-# gate was blocker, lock/Home may appear. No auto reboot.
-# v58 result: capture 20/20, Apple logo stuck, relbuf callback set
-# (callbackMask 0x2a8) and delivered 2, vsyncDelivered 17940, but
-# swapBegin/swapEnd stuck at 2, signal 11 zero, backboardd surfaces
-# 1+3 only, SpringBoard/PosterBoard no surfaces, PosterBoard idle.
-# CA stack: vsync_callback -> wait_for_relbuf_info (cond_timedwait most
-# of each period) -> render_for_time/collect.
-# v60 fixes + instruments ALL frame-commit gates in one test:
-# 1. PROVEN BUG: vsync payload 3rd value must be the frame duration
-#    (absolute time); the kernel sent a counter (~0), so the deadline
-#    gate (presentation+duration) took the collect-only path. v60
-#    sends the period. Kernel also logs first-4 vsync/relbuf/frameInfo
-#    payloads (fb-payload), fb-state send/drop counters per type and
-#    per-pid swapBegin/swapEnd/surfaces.
-# 2. Bootargs: CA_FORCE_DOUBLE_BUFFERING removed (triple buffering
-#    bypasses the 2-buffer relbuf pool); ca_vbl=1, metal=0 gpu=0 gl=0
-#    and the rest unchanged.
-# 3. libhakios gate59 hooks (address-guarded, prologues verified in
-#    the Darwin 27 cache): wait_for_relbuf_info (display+0x75a0,
-#    presentation, now), render_for_time + collect (counters,
-#    server+0x390, display+0x428 bit12, server+0x500 deadline,
-#    +0x618, flags 0x61c-61f; summary every 600 vsync),
-#    set_vsync_enabled caller LR. Local symbols stripped (-Wl,-x,
-#    exports identical) so the dylib fits the hakios-small extent;
-#    489 jobs verified.
-# Same system chunks. 20 captures. No auto reboot.
-# Screen: logo may stay; if the duration/deadline gate was the
-# blocker, lock/Home Screen may appear. Either way the log proves
-# which gate blocks: fb-payload, fb-state send/drop + per-pid,
-# hakios: gate59 wait_relbuf/render_for_time/collect/summary.
+# OnePlus 15 (infiniti) RAM boot probe v65 - PRIVATE. Nothing flashed/wiped.
+# v63 result: logo, swap 2, vsync 17940, displays 1, contexts -1,
+# _impl ptr 0 at detect, SpringBoard main queue/runloop ticks 0 in all
+# 30 probes, PosterBoard frozen, launchd ~60% CPU, no crash.
+# v65: gate65 MCProfileConnection synchronous-XPC wait answered locally in SpringBoard.
+# main-queue/runloop re-queue every tick (attempt counter) +
+# _impl ptr/first 64 bytes/inner CFArray count in backboardd status.
+# CA_ALWAYS_RENDER=1 kept. Same kernel/soc.dtsi/system chunks.
+# Screen: logo will most likely stay; this is diagnostic. No auto reboot.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -53,8 +26,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v61 (RAM only, no flash, no wipe)"
-Log "v60: logo, swap 2, vsync only 8 then CA idle-disabled (normal: nobody schedules). v61: triple buffering + gate61 schedule/disable hooks; screen logo may stay, lock/Home if buffer pool was blocker. No auto reboot."
+Log "OnePlus 15 RAM boot probe v65 (RAM only, no flash, no wipe)"
+Log "v64: dim logo, swap 2, SB main thread blocked in synchronous MCProfileConnection XPC wait (stack symbolicated). v65: gate65 answers cloud-config/migration queries locally, CA_ALWAYS_RENDER kept; no auto reboot."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {

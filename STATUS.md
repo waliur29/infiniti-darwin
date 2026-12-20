@@ -1964,3 +1964,138 @@ flashed, wiped or repartitioned.
 - Screen expectation: Apple logo may stay; lock/Home Screen possible
   if the buffer pool was the blocker. Either way gate61 log lines
   prove whether schedule is ever called and where it stops.
+
+## Probe v61 result + v62 upstream-gate patch (2026-12-21)
+
+- v61 on device: capture 20/20, Apple logo stuck, swap 2, vsync 8 then
+  CA idle-disable, gate61 schedule only 8 early calls, render 4 /
+  collect 7, SpringBoard/PosterBoard created no surface, PosterBoard
+  frozen, no crash/panic. Triple buffering changed nothing (relbuf
+  delivered 2, suppressed 0): buffer pool was not the blocker.
+  Upstream: nobody schedules new frames; SB window/context never
+  appears. Candidates: display/backlight state (bl none, shown 0,
+  _detectDisplays left alone on Darwin 27), /private/var disk-full
+  (288 CoreData lines), keybag/pre-unlock, needSwap callback absent.
+- v62 (small hash-verified patch into the v61 folder, same kernel and
+  system chunks, RAM-only, no auto reboot): gate62 libhakios hooks -
+  Darwin 27 _detectDisplays swizzle (log enter/exit + Metal device
+  presence), periodic backboardd status (detect/schedule/render/
+  collect/wait/disable counters + /private/var free MB), SpringBoard
+  main-queue window/screen status; bootargs add CA_ALWAYS_RENDER=1
+  and soft backlight (backlight=2 bl_backend=soft bl_level=1000
+  bl_trace=1). libhakios 129184 bytes sha256
+  3fe5d16621a529bdd2106832f68089becbdb79d60dedba05b0ab3e90f8a88218;
+  hakios-small 22216704 bytes sha256
+  e90ef64faf8420522e01d03a4c6f00f081a9ee6b8fa99ea7e8a7c077bb65266d
+  (489 jobs verified). Package
+  infiniti-ramboot-probe-v62-patch-PRIVATE.zip (13650385 bytes,
+  sha256 b6c5470f69f3b96812455fa58e418552549d5713fc87dece1c2d13fa6bb583aa).
+  GitHub not updated: not a big change (owner instruction 2026-12-21).
+- Screen expectation: Apple logo may stay; lock/Home Screen possible
+  if display/backlight/render gate was the blocker. Either way gate62
+  log lines prove which upstream gate stops.
+
+## Probe v62 result + v63 gate-proof patch (2026-12-21)
+
+- v62 on device: capture 20/20, dim Apple logo stuck, no lock/Home
+  Screen, swap 2, vsyncDelivered 17940, CA_ALWAYS_RENDER worked
+  (schedule/render/collect >18k, no idle-disable), soft backlight
+  level 500 (dim logo cause), display present, /private/var 3826 MB
+  free, Metal device nil but display creation not blocked.
+  SpringBoard/PosterBoard created no surface; SB main-queue status
+  ticks never ran (0/30) -- main queue/runloop never serviced, exact
+  wait unproven. No crash/panic.
+- v63 (small hash-verified patch into the v62 folder, same kernel/
+  system chunks, CA_ALWAYS_RENDER kept, RAM-only, no auto reboot):
+  gate63 libhakios -- CAWindowServer displays/_displays/contexts/
+  clientContexts/_contexts counts, one-time ivar dump (name/offset/
+  type/ptr/class/count), display gate values (srv390, disp428bit12,
+  srv618, flags) in periodic status; SpringBoard separate thread
+  probes main queue (dispatch_async) and main runloop
+  (CFRunLoopPerformBlock) with mqTicks/rlTicks counters, window/
+  screen read only on the main queue. libhakios 129648 bytes sha256
+  a4e1af0fd4dd128478b9d70a7de09d22b202db5534c997ac9cf2635009cdbe54;
+  hakios-small 22216704 bytes sha256
+  ab3d36b41be0de77cb198889f26b7391e9477e2a46d4bd9fcbaf5c358b9882af
+  (489 jobs verified). Package
+  infiniti-ramboot-probe-v63-patch-PRIVATE.zip (13643639 bytes,
+  sha256 c91c72dd58b87fd5708e05a5066222dc441ce79c0ad7ccf6d11476f5f3d7f9c4).
+  GitHub not updated: not a big change (owner instruction 2026-12-21).
+- Screen expectation: Apple logo most likely stays; v63 proves which
+  upstream gate stops (context/display count, SB main queue vs
+  runloop) so the next fix is not a guess.
+
+## Probe v63 result + v64 main-thread stack patch (2026-12-21)
+
+- v63 on device: Apple logo stuck, swap 2, vsync 17940, no lock/Home
+  Screen, no crash. SpringBoard main queue and main runloop probes
+  both ticked 0 times in 30 probes -- SB main thread is in a
+  synchronous wait, window/surface never created. backboardd displays
+  1, contexts -1 (0 at _impl detect). PosterBoard frozen, launchd
+  ~60% CPU.
+- v64 (small hash-verified patch into the v63 folder, same kernel/
+  system chunks, RAM-only, no auto reboot): gate64 libhakios --
+  SpringBoard main-thread stack sample every ~10 s (pc/lr/fp + 24
+  frames, suspend/resume), probe re-queue each tick + runloop wake-up
+  attempt counter, backboardd status with _impl dump and context
+  count. Package infiniti-ramboot-probe-v64-patch-PRIVATE.zip
+  (13644645 bytes, sha256
+  a5bb0cf003bef25bf1597869a52656775991958707a93faa273943c465d17138).
+  GitHub not updated: not a big change (owner instruction 2026-12-21).
+- Screen expectation: Apple logo most likely stays; v64 is diagnostic
+  and proves exactly where the SB main thread is stuck. Result on
+  device pending (log + photo/video).
+
+## Probe v64 result + v65 MCProfileConnection patch (2026-12-21)
+
+- v64 on device: dim Apple logo, swap 2, vsyncDelivered 17938,
+  capture 20/20, no crash. gate64 stack samples #3-#30 identical.
+  Unsliding by the SpringBoard cache slide (0x1c550000) and
+  symbolicating against the local Darwin 27 cache proves the SB
+  main thread is blocked in a synchronous XPC reply wait:
+  mach_msg2_trap <- dispatch_mach_send_and_wait_for_reply <-
+  xpc_connection_send_message_with_reply_sync <- NSXPCConnection
+  _sendInvocation <- MCProfileConnection
+  waitForMigrationIncludingPostRestoreMigration:... <-
+  activationRecordIndicatesCloudConfigurationIsAvailableAndKeyExists:
+  <- BYSetupAssistantNeedsToRun <- SBPrepareLaunchSentinel <-
+  SBSetupManager init <- UIApplication delegate callbacks. The
+  ManagedConfiguration daemon never replies, so main queue/runloop
+  ticks stayed 0 and no window/surface was created.
+- Reference check: HackiOS inject_sb.c already forces
+  -[SBSetupManager _setSetupRequiredReason:] to 0 (setup assistant
+  refused), but that runs downstream of this XPC wait; UniXNU-peridot
+  has no MCProfileConnection/setup handling. v65 reuses the same
+  method_setImplementation swizzle pattern as gate62 _detectDisplays.
+- v65 (small hash-verified patch into the v64 folder, same kernel/
+  system chunks, RAM-only, no auto reboot): gate65 libhakios in
+  SpringBoard answers MCProfileConnection locally --
+  activationRecordIndicates... returns NO (*exists=NO), both
+  waitForMigration variants complete immediately,
+  shouldShowCloudConfigurationUI and
+  cloudConfigIndicatesMDMProfileNeedsToBeInstalled return NO; each
+  firing logs. gate64 stack sampler/_impl/ivar diagnostics removed
+  so the dylib fits the extent (129472 bytes, sha256
+  3525a2ed9d4e4d0dc334e88eca037f740391de47df5090697ceb1f97a839470c);
+  hakios-small 22216704 bytes sha256
+  eb4ecd887e559acbb92a8447ca29b4e37a7e6bb815d6e419c79c3702ba8688dc
+  (489 jobs verified). Package
+  infiniti-ramboot-probe-v65-patch-PRIVATE.zip (13651373 bytes,
+  sha256 7a5aa12afe11cd29e1c874bf04aa28dca1f9ba1a2fe07183cd2a6d5bc0d31d28).
+  GitHub not updated: not a proven big change yet.
+- Screen expectation: Apple logo may stay; lock/Home Screen
+  possible if this XPC wait was the blocker. Proof either way:
+  gate65 log lines, mqTicks/rlTicks, swap past 2.
+
+## Probe v65 result — past the Apple logo (2026-12-21)
+
+- v65 on device (owner photo + report): the Apple logo cleared,
+  the lock screen was passed and a spinner is now shown spinning
+  on a black screen. Frame commit is therefore happening; the
+  MCProfileConnection synchronous XPC wait was the blocker that
+  kept SpringBoard's main thread from ever creating a window.
+- Not yet proven: Home Screen, touch input, or why the spinner
+  keeps spinning. Device log capture for this run was still in
+  progress when this was recorded; gate65 lines, mqTicks/rlTicks
+  and swap count from that log are the next evidence to check.
+- RAM-only as always: nothing flashed, wiped or repartitioned.

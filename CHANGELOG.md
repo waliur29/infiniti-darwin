@@ -1,5 +1,68 @@
 # Changelog
 
+## v65 probe — past the Apple logo (2026-12-21)
+
+- v64 result: dim logo, swap 2, vsyncDelivered 17938, capture
+  20/20. gate64 stack samples symbolicated: SpringBoard main
+  thread blocked in a synchronous XPC reply wait
+  (MCProfileConnection waitForMigration... <-
+  activationRecordIndicatesCloudConfigurationIsAvailableAndKeyExists:
+  <- BYSetupAssistantNeedsToRun <- SBSetupManager init); the
+  ManagedConfiguration daemon never replies, so main queue/runloop
+  ticks stayed 0 and no window/surface was created.
+- Reference check: HackiOS inject_sb.c forces
+  -[SBSetupManager _setSetupRequiredReason:] to 0, but downstream
+  of this wait; UniXNU-peridot has no MCProfileConnection handling.
+  v65 reuses the method_setImplementation swizzle pattern.
+- v65: gate65 libhakios answers MCProfileConnection locally in
+  SpringBoard (activationRecordIndicates... NO, both
+  waitForMigration variants complete immediately,
+  shouldShowCloudConfigurationUI / cloudConfigIndicatesMDM... NO);
+  same kernel/chunks, hash-verified patch into v64 folder, no auto
+  reboot, RAM-only. Package
+  infiniti-ramboot-probe-v65-patch-PRIVATE.zip (13651373 bytes,
+  sha256 7a5aa12afe11cd29e1c874bf04aa28dca1f9ba1a2fe07183cd2a6d5bc0d31d28).
+- v65 on device (owner photo + report, 2026-12-21): **Apple logo
+  cleared, lock screen passed, spinner spinning on black screen.**
+  Frame commit is happening. Home Screen / touch / spinner cause
+  not yet proven; run log capture still in progress.
+
+## v64 probe (2026-12-21)
+
+- v63 result: logo, swap 2, vsync 17940; SpringBoard main queue
+  and runloop probes both 0 ticks in 30 probes.
+- v64: gate64 main-thread stack sampler + probe re-queue/runloop
+  wake-up attempts + backboardd _impl/context dump; same
+  kernel/chunks, hash-verified patch into v63 folder, no auto
+  reboot. Package infiniti-ramboot-probe-v64-patch-PRIVATE.zip
+  (13644645 bytes, sha256
+  a5bb0cf003bef25bf1597869a52656775991958707a93faa273943c465d17138).
+
+## v63 probe (2026-12-21)
+
+- v62 result: dim logo, swap 2, CA_ALWAYS_RENDER worked
+  (schedule/render >18k, vsync 17940), SB main queue never
+  serviced, no surface/window.
+- v63: gate63 context/display counts + ivar dump, SB separate-thread
+  main queue/runloop probes, CA_ALWAYS_RENDER kept; same
+  kernel/chunks, hash-verified patch into v62 folder, no auto
+  reboot. Package infiniti-ramboot-probe-v63-patch-PRIVATE.zip
+  (13643639 bytes, sha256
+  c91c72dd58b87fd5708e05a5066222dc441ce79c0ad7ccf6d11476f5f3d7f9c4).
+  GitHub not updated (not a big change).
+
+## v62 probe (2026-12-21)
+
+- v61 result: logo, swap 2, vsync 8 then CA idle-disable, schedule
+  only 8 early calls, SpringBoard/PosterBoard no surface; triple
+  buffering changed nothing.
+- v62: gate62 _detectDisplays/status/SpringBoard hooks,
+  CA_ALWAYS_RENDER=1, soft backlight; same kernel/chunks,
+  hash-verified patch into v61 folder, no auto reboot. Package
+  infiniti-ramboot-probe-v62-patch-PRIVATE.zip (13650385 bytes,
+  sha256 b6c5470f69f3b96812455fa58e418552549d5713fc87dece1c2d13fa6bb583aa).
+  GitHub not updated (not a big change).
+
 ## v61 probe (2026-12-21)
 
 - v60 result: logo, swap 2, vsync only 8 then CA idle-disabled
