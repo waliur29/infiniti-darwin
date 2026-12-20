@@ -1934,3 +1934,33 @@ flashed, wiped or repartitioned.
   gate59 wait/collect counts. If duration was the last blocker,
   swap past 2 and lock/Home Screen may appear. Device result
   pending; no flash/wipe.
+
+## Probe v60 result + v61 schedule-gate patch (2026-12-21)
+
+- v60 on device: capture 20/20, Apple logo stuck, swap 2, but
+  vsyncDelivered only 8, then CoreAnimation cleared the type-5 VSync
+  callback (callbackMask 0x2a8 -> 0x288). gate59: render 4, collect 7,
+  wait 6, srv+0x618 countdown 3->0, srv+0x500=inf, flags 01 00 00 07.
+  SpringBoard/PosterBoard created no surfaces; no crash/panic.
+- Disassembly proves this is normal CA idle shutdown, not a kernel
+  bug: with no pending deadline (srv+0x500=inf) each vsync decrements
+  srv+0x618; at 1->0 CA disables vsync. v58 kept vsync at 17940 only
+  because the wrong (~0) duration kept the deadline finite forever.
+  The duration fix is correct; the blocker is upstream: nobody
+  schedules new frames.
+- v61 (small hash-verified patch into the v60 folder, same kernel and
+  system chunks, RAM-only, no auto reboot): triple buffering restored
+  (CA_FORCE_DOUBLE_BUFFERING removed, buffer-pool bypass, never yet
+  tested without the v59 stub regression) plus gate61 libhakios hooks
+  on CA schedule (0x184367a74, deadline/srv500/srv618/srv60/srv4a0/
+  flags/LR) and disable (0x18449f880, LR), same stub structure with
+  selector saved across the C call. libhakios 129136 bytes sha256
+  288dbedcb8952bf41ca8e4b4bc2c3da4559ec4c7dda0069d14e57d5d231b41a5;
+  hakios-small 22216704 bytes sha256
+  4d5b88b877cbf4f12907df24e26251f9e8983022984f4072592ce3dcd569e608
+  (489 jobs verified). Package
+  infiniti-ramboot-probe-v61-patch-PRIVATE.zip (13650643 bytes,
+  sha256 0bfb45ffda1345d2032e77189200cc2696da04a6288b68e8ce16e67c79aa328a).
+- Screen expectation: Apple logo may stay; lock/Home Screen possible
+  if the buffer pool was the blocker. Either way gate61 log lines
+  prove whether schedule is ever called and where it stops.

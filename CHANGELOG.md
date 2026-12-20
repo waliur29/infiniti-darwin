@@ -1,5 +1,15 @@
 # Changelog
 
+## v61 probe (2026-12-21)
+
+- v60 result: logo, swap 2, vsync only 8 then CA idle-disabled
+  (normal shutdown, disassembly-proven: srv+0x618 countdown with
+  srv+0x500=inf); nobody schedules new frames.
+- v61: triple buffering + gate61 schedule/disable hooks, same
+  kernel/chunks, hash-verified patch into v60 folder, no auto reboot.
+  Package infiniti-ramboot-probe-v61-patch-PRIVATE.zip (13650643
+  bytes, sha256 0bfb45ffda1345d2032e77189200cc2696da04a6288b68e8ce16e67c79aa328a).
+
 ## v60 probe (2026-12-20)
 
 - v59 on device: capture 20/20, REGRESSION - swap 0 (was 2),

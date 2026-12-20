@@ -1,4 +1,4 @@
-# OnePlus 15 (infiniti) RAM boot probe v60 - PRIVATE. Nothing flashed/wiped.
+# OnePlus 15 (infiniti) RAM boot probe v61 - PRIVATE. Nothing flashed/wiped.
 # v60 result: REGRESSION - swap 0 (was 2), vsyncDelivered 0, callbackMask 0x288,
 # power 0, gate59 render only 5, add_vsync_source never called. Removing
 # CA_FORCE_DOUBLE_BUFFERING and/or gate59 hooks broke vsync enable.
@@ -53,8 +53,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v60 (RAM only, no flash, no wipe)"
-Log "v58: relbuf delivered 2, vsyncDelivered 17940, swap stuck at 2. v60: vsync 3rd value = frame duration (was counter), triple buffering (double-buffer env removed), fb-payload + send/drop + per-pid counters, gate59 hooks on wait_relbuf/render/collect + set_vsync LR. Screen: logo may stay; lock/Home possible if the deadline gate was the blocker. Same system chunks. No auto reboot."
+Log "OnePlus 15 RAM boot probe v61 (RAM only, no flash, no wipe)"
+Log "v60: logo, swap 2, vsync only 8 then CA idle-disabled (normal: nobody schedules). v61: triple buffering + gate61 schedule/disable hooks; screen logo may stay, lock/Home if buffer pool was blocker. No auto reboot."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {
