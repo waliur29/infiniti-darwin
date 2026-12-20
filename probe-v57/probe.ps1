@@ -1,27 +1,19 @@
-# OnePlus 15 (infiniti) RAM boot probe v56 - PRIVATE. Nothing flashed/wiped.
-# v55 result: capture 20/20, log 546933 bytes, platform infiniti,
-# no panic, zero signal 10, CoreData disk-full 0, Apple logo stuck,
-# no Home/lock screen. DCP-reset spam cured: power selector 1,
-# swapWait 5 (v54: ~35903/35895). FrameInfo armed+delivered (2),
-# fiMask 0x7e. But swapBegin/swapEnd stayed 2, vsyncDelivered 0,
-# needSwap 0, relbuf 0, notifyMask 0x288 (types 3/7/9 ports),
-# callbackMask 0x208 (3/9): CA never enabled VSync/NeedSwap.
-# Root cause (Darwin 27 QuartzCore disassembly): CA_FORCE_TIMER /
-# ca_vbl is dead in 27; AccelServer ctor clears the VBL flag bit
-# (this+0x61f bit1) and no code path sets it, so CA always uses
-# its own CADisplayTimer and never EnableVSync; NeedSwap is not
-# even imported by QuartzCore. Relbuf (7) has a port but no
-# callback wrapper, so kernel relbuf delivery never happened.
-# v56 (kernel + hakios-small; same bootargs/system chunks):
-# libhakios Darwin-27 hook (gated by ca_vbl=1, address-guarded)
-# sets the VBL bit in add_vsync_source/set_vsync_enabled so CA
-# takes the real VSync road; kernel delivers relbuf via the
-# stored port refCon, uses the real SWAP_ID, fixes the
-# SupportedFrameInfo output-count bug, zeroes setter outputs,
-# sets VRR min/max 60Hz, and IOLogs selector/GetBlock diagnostics.
-# No auto reboot. Screen: logo may stay (pending-update/display
-# gate may still block, or hook may not install - log will say);
-# if the VBL road was the blocker, lock/Home Screen may appear.
+# OnePlus 15 (infiniti) RAM boot probe v57 - PRIVATE. Nothing flashed/wiped.
+# v56 result: capture 20/20, log 244193 bytes, platform infiniti,
+# Apple logo stuck. vsync27 hook installed and fired (flags 0x1->0x3),
+# VSync callback set, swapBegin/swapEnd rose 2 -> 15, relbuf 15,
+# frameInfo 15 -- but every backboardd crashed after its first swap
+# (15 restarts, signal 11 pc 0) and vsyncDelivered stayed 0.
+# Root cause (ours): relbuf has a port but no callback and its port
+# refCon is 0; v56 put that refCon in the async callout slot, so
+# backboardd called address 0. And VSync has a callback but no port
+# of its own (ports only for types 3/7/9), so it was never sent.
+# v57 (kernel only; same hakios-small/bootargs/system chunks):
+# never send a notification with a zero callout (relbuf suppressed
+# and counted as relbufSuppressed in fb-state); VSync/NeedSwap are
+# delivered on the shared registered notification port.
+# No auto reboot. Screen: logo may stay; if the crash + missing
+# vsync were the blockers, lock/Home Screen may appear.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -41,8 +33,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v56 (RAM only, no flash, no wipe)"
-Log "v55: DCP-reset spam cured (power 1, swapWait 5), frameInfo 2, but swap stayed 2, vsync/needSwap/relbuf 0 - Darwin27 CA never enables VSync (VBL flag cleared, timer road). v56: libhakios hook sets VBL bit (ca_vbl=1 gated), kernel relbuf port delivery + real swap ID + SupportedFrameInfo fix + selector diagnostics. Screen: logo may stay; lock/Home possible if VBL road was the blocker. Same bootargs. No auto reboot."
+Log "OnePlus 15 RAM boot probe v57 (RAM only, no flash, no wipe)"
+Log "v56: vsync27 hook fired, VSync callback set, swap 2->15, relbuf/frameInfo 15, but every backboardd crashed after first swap (signal 11 pc 0, zero-callout relbuf) and vsyncDelivered 0 (no VSync port). v57 kernel: never send zero-callout notifications (relbuf suppressed+counted), VSync/NeedSwap on shared port. Screen: logo may stay; lock/Home possible if crash+missing vsync were the blockers. Same bootargs/hakios-small. No auto reboot."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {

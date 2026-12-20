@@ -1,5 +1,40 @@
 # Changelog
 
+## v57 probe (2026-12-20)
+
+- v56 on device: capture 20/20, log 244193 bytes,
+  platform infiniti, Apple logo stuck, no lock/Home
+  Screen. The vsync27 hook installed and fired
+  (flags 0x1->0x3), the VSync callback was set,
+  swapBegin/swapEnd rose 2 -> 15, relbuf 15,
+  frameInfo 15 -- but every backboardd crashed
+  after its first swap (15 restarts, signal 11,
+  pc 0) and vsyncDelivered stayed 0.
+- Root cause (ours): Relbufinfo has a registered
+  port but no callback and its port refCon is 0;
+  v56 put that refCon in the async-reference
+  callout slot, so backboardd called address 0.
+  VSync has a callback but no port of its own
+  (ports registered only for types 3/7/9), so
+  vsync was never sent.
+- v57 (small hash-verified patch into the v56
+  folder, kernel only; same hakios-small,
+  bootargs and system chunks, no auto reboot,
+  RAM-only): the kernel never sends a
+  notification with a zero callout (relbuf is
+  suppressed and counted as relbufSuppressed in
+  fb-state); VSync/NeedSwap are delivered on the
+  shared registered notification port. Kernel
+  19594504 bytes, sha256
+  fbf23327f0f3720cae733977296ee19c4325853f07dd03c39716031fd3213d60.
+  Package infiniti-ramboot-probe-v57-patch-PRIVATE.zip
+  (13642856 bytes, sha256
+  e66253de5a288db547b5e6f02090fb25192e6bd30618b82d4a760f4646f2a598).
+- Screen expectation: the Apple logo may stay;
+  if the backboardd crash and missing vsync were
+  the blockers, lock/Home Screen may appear.
+  Device result pending; no flash/wipe.
+
 ## v56 probe (2026-12-20)
 - v55 result: Apple logo stuck, no lock/Home Screen,
   capture 20/20, log 546933 bytes, platform infiniti,
