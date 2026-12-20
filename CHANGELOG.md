@@ -776,3 +776,66 @@
 
 ## v19 probe (2026-12-17)
 - Embed HackiOS loader.efi in FV; launch at ReadyToBoot, 15s fallback.
+
+## Probe v58 result + v59 all-gates patch (2026-12-20)
+
+- v58 on device: capture 20/20, Apple logo stuck, no lock/Home
+  Screen. The relbuf callback is now set (callbackMask 0x2a8) and
+  relbuf delivered 2, vsyncDelivered 17940, signal 11 zero -- but
+  swapBegin/swapEnd stayed 2, backboardd surfaces 1+3 only,
+  SpringBoard/PosterBoard no surfaces, PosterBoard idle.
+- Symbolicated CA stack: vsync_callback (QuartzCore 0x1842de028)
+  -> IOMFBDisplay::wait_for_relbuf_info (0x1842ddecc) in
+  cond_timedwait most of each period, then render_for_time
+  (0x184302004) / collect (0x1842e1c80). Disassembly: the deadline
+  is presentation + duration compared against server+0x500; below
+  it CoreAnimation takes the collect-only path.
+- PROVEN BUG (ours): the vsync payload's third value must be the
+  frame duration in absolute time; the kernel sent the vsync
+  counter, so the duration was ~0 and the deadline gate held every
+  commit. Difference vs v55-v58: v55 stopped the type-9 reset spam
+  but vsync never delivered; v56 forced the VBL flag (swaps 15,
+  backboardd crash on zero callout); v57 delivered vsync on the
+  shared port (17937) with relbuf suppressed; v58 set the relbuf
+  callback and presentation time. The duration was wrong in all.
+- v59 (small hash-verified patch into the v58 folder, same system
+  chunks, no auto reboot, RAM-only) fixes and instruments ALL
+  frame-commit gates in one test:
+  1. Kernel: vsync args[4..5] = period (duration), not counter;
+     fb-state send/drop counters per notification type and
+     per-pid swapBegin/swapEnd/surfaces; first-4 vsync/relbuf/
+     frameInfo payloads logged (fb-payload). Kernel rebuilt exit 0
+     (llvm-23 via xnu-clang, 19594616 bytes, sha256
+     c76a2067a2bfe2abe9c7678df7a5bb7874f00718a7e01e07d83705adcf066db0).
+  2. Bootargs: CA_FORCE_DOUBLE_BUFFERING removed (triple buffering
+     bypasses the 2-buffer relbuf pool); ca_vbl=1, metal=0 gpu=0
+     gl=0 and the rest unchanged.
+  3. libhakios gate59 hooks, address-guarded like vsync27 with
+     prologues verified in the local Darwin 27 cache (no guessed
+     vtable offsets): wait_for_relbuf_info (display+0x75a0,
+     presentation, now; first 8 + every 600), render_for_time and
+     collect (counters, server+0x390, display+0x428 bit 12,
+     server+0x500 deadline, +0x618, flags 0x61c-61f; summary every
+     600 vsync), set_vsync_enabled caller LR. The dylib fits the
+     hakios-small extent by stripping local symbols only (-Wl,-x;
+     exports identical to v58 plus the new stub symbols), so the
+     489-job image needed no rebuild: libhakios 128960 bytes,
+     sha256 29f946e37d695ae5dd29d4e338447b9c6c68266f9cb3c08a61f6dd497413e026;
+     hakios-small 22216704 bytes, sha256
+     7dac6a8551f596153ce63d5beea061f5aaabb062e454dd48978d495261839c45
+     (489 jobs verified). Uninstrumented gates: display
+     power/backlight (kernel fb-state already reports powerAsk/
+     backlight), GetBlock 0x41 contents (unknown, counted in
+     fb-state), the Metal road (metal=0 gpu=0 gl=0 unchanged).
+  Package infiniti-ramboot-probe-v59-patch-PRIVATE.zip (13650728
+  bytes, sha256
+  680852093a138c0f397d27c979c94d05e44e8de3ec057438218ed956a32ea3d6);
+  apply script hash-verifies every pre-existing file including
+  the 9 system chunks, accepts v58 or v59 replaceable files
+  (idempotent), refuses on any mismatch.
+- Screen expectation: the Apple logo may stay; if the
+  duration/deadline gate was the blocker, lock/Home Screen may
+  appear. Either way the log proves the blocking gate:
+  fb-payload lines, fb-state send/drop and per-pid lines, and
+  hakios: gate59 wait_relbuf/render_for_time/collect/summary.
+  Device result pending; no flash/wipe.

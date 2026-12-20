@@ -1,26 +1,33 @@
-# OnePlus 15 (infiniti) RAM boot probe v58 - PRIVATE. Nothing flashed/wiped.
-# v57 result: capture 20/20, Apple logo stuck, backboardd crash cured
-# (zero signal 11/10), vsync27 hook fired, vsyncDelivered 17937 (60 Hz),
-# but swapBegin/swapEnd stuck at 2, only 2 surfaces, relbufSuppressed 2,
-# callbackMask 0x228 (no type-7 Relbufinfo callback), notifyMask 0x288.
-# Root causes (ours, both fixed together in v58):
-# 1. The kernel never published the SupportRelbufInfoCb property, so the
-#    framework's IOMobileFramebufferRelbufInfo API answered "unsupported",
-#    CoreAnimation never set the relbuf callback, and the double-buffer
-#    pool's 2 buffers were never released. v58 publishes
-#    SupportRelbufInfoCb=1 (OSNumber) before registerService(); the
-#    zero-callout suppression stays as a safety net.
-# 2. The vsync payload was [now, now, counter]; the second value is the
-#    presentation time and must be now+period, or CoreAnimation's
-#    deadline gate holds the commit. v58 sends now+period (refreshHz).
-# 3. SwapWait never wrote out[0]; v58 answers mach_absolute_time().
-# 4. libhakios vsync27 stub now preserves x16/x17 (pushed before w17
-#    becomes the stub selector, restored before the relocated code).
-#    No new CA entry hooks: their Darwin 27 addresses are not proven,
-#    so that diagnostic was left out rather than guessed.
-# Same bootargs/system chunks. No auto reboot.
-# Screen: logo may stay; if the relbuf callback + presentation time
-# were the blockers, lock/Home Screen may appear.
+# OnePlus 15 (infiniti) RAM boot probe v59 - PRIVATE. Nothing flashed/wiped.
+# v58 result: capture 20/20, Apple logo stuck, relbuf callback set
+# (callbackMask 0x2a8) and delivered 2, vsyncDelivered 17940, but
+# swapBegin/swapEnd stuck at 2, signal 11 zero, backboardd surfaces
+# 1+3 only, SpringBoard/PosterBoard no surfaces, PosterBoard idle.
+# CA stack: vsync_callback -> wait_for_relbuf_info (cond_timedwait most
+# of each period) -> render_for_time/collect.
+# v59 fixes + instruments ALL frame-commit gates in one test:
+# 1. PROVEN BUG: vsync payload 3rd value must be the frame duration
+#    (absolute time); the kernel sent a counter (~0), so the deadline
+#    gate (presentation+duration) took the collect-only path. v59
+#    sends the period. Kernel also logs first-4 vsync/relbuf/frameInfo
+#    payloads (fb-payload), fb-state send/drop counters per type and
+#    per-pid swapBegin/swapEnd/surfaces.
+# 2. Bootargs: CA_FORCE_DOUBLE_BUFFERING removed (triple buffering
+#    bypasses the 2-buffer relbuf pool); ca_vbl=1, metal=0 gpu=0 gl=0
+#    and the rest unchanged.
+# 3. libhakios gate59 hooks (address-guarded, prologues verified in
+#    the Darwin 27 cache): wait_for_relbuf_info (display+0x75a0,
+#    presentation, now), render_for_time + collect (counters,
+#    server+0x390, display+0x428 bit12, server+0x500 deadline,
+#    +0x618, flags 0x61c-61f; summary every 600 vsync),
+#    set_vsync_enabled caller LR. Local symbols stripped (-Wl,-x,
+#    exports identical) so the dylib fits the hakios-small extent;
+#    489 jobs verified.
+# Same system chunks. 20 captures. No auto reboot.
+# Screen: logo may stay; if the duration/deadline gate was the
+# blocker, lock/Home Screen may appear. Either way the log proves
+# which gate blocks: fb-payload, fb-state send/drop + per-pid,
+# hakios: gate59 wait_relbuf/render_for_time/collect/summary.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -40,8 +47,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v58 (RAM only, no flash, no wipe)"
-Log "v57: crash cured, vsyncDelivered 17937 (60 Hz), but swap stuck at 2, relbufSuppressed 2, callbackMask 0x228 (no relbuf callback). v58 kernel: SupportRelbufInfoCb=1 property before registerService, vsync presentation time now+period, SwapWait writes out[0]; libhakios stub preserves x16/x17. Screen: logo may stay; lock/Home possible if relbuf release + presentation time were the blockers. Same bootargs/system chunks. No auto reboot."
+Log "OnePlus 15 RAM boot probe v59 (RAM only, no flash, no wipe)"
+Log "v58: relbuf delivered 2, vsyncDelivered 17940, swap stuck at 2. v59: vsync 3rd value = frame duration (was counter), triple buffering (double-buffer env removed), fb-payload + send/drop + per-pid counters, gate59 hooks on wait_relbuf/render/collect + set_vsync LR. Screen: logo may stay; lock/Home possible if the deadline gate was the blocker. Same system chunks. No auto reboot."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {
