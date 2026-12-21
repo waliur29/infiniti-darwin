@@ -1,5 +1,60 @@
 # Changelog
 
+## v80 — steady lock screen, touch bring-up (2026-12-21)
+
+- v71/v72 on device: logo blink (swap 149/155), lock screen
+  never came. v73 (v70 image + `sb_delay=5`, bootargs 348
+  bytes): no logo — kernel panic, launchd could not map the
+  dyld cache (errno 12). v74 (bootargs back to proven 337
+  bytes): lock screen -> spinner repeats, swap 7971, touch
+  dead; the 4 lock-screen lives all died at 20 s on the
+  AVFlashlight exception despite `sb_flashlight=0`.
+- v75 (AVFlashlight `-init` no-throw swizzle): stuck at logo,
+  swap 2. Pattern proven across versions: every AVFlashlight
+  swizzle version regressed (v66 50, v71 149, v72 155, v75 2),
+  swizzle-free versions reached the lock screen (v70 6964,
+  v74 7971). Symbolication: the 20 s exception is
+  `SBUIFlashlightController`'s own async
+  `[[AVFlashlight alloc] init]`, triggered by
+  `flashlight_check`'s `sharedInstance` call.
+- v76: v70 config, no swizzle, single-instruction
+  `flashlight_check` no-op. First run blinked (swap 146);
+  the ret was proven innocent (patched code never ran) and
+  the blink a per-boot state (lock boots pass
+  registerAllTestRecipes in nearly every life, blink boots
+  die before it in every life). The v76 **full** package
+  (complete folder incl. 9 system chunks, 19/19 hashes
+  verified, RAM-only) then gave a **steady lock screen on
+  device: no spinner, clock updating, "Swipe up to open"
+  glowing, flashlight exception 0, SpringBoard 1 life —
+  touch/swipe dead, Home Screen not reached.**
+- v77: Synaptics S3910 TCM SPI touch driver added to the
+  kernel (board had no touch feature, kernel had no driver;
+  wiring from DTB, per-gate log markers). On device: logo
+  then black screen, controller silent (supply FAIL, pins
+  at GPIO function 0, messages 0).
+- v78: touch bring-up deferred 45 s, GENI pin function 1 +
+  bitbang fallback, supply enumeration, irq-gated polling.
+  On device: logo blink, proven not touch-caused (first
+  lives died before bring-up started); controller still
+  silent. Elimination proved blink-boot SpringBoard exits
+  itself via the clean exit syscall (no external
+  kill/crash/SIGKILL log).
+- v79: kernel refuses/parks the SpringBoard exit syscall
+  (caller logged) and dumps every regulator rail name.
+  On device: **lock screen steady**, SpringBoard 1 life,
+  gate79 never fired (park unproven on a blink boot), touch
+  still dead; rail dump proved the 1.8 V rail is `L4B_E0`,
+  not `ldob4`.
+- v80 (small hash-verified patch into the v76-full folder,
+  kernel only, bootargs 337 bytes unchanged, RAM-only, no
+  auto reboot): supply vote on the proven `L4B_E0` rail.
+  On device (owner report + photo): **lock screen steady,
+  no spinner, touch/swipe still does not work, nothing
+  after the lock screen. Home Screen not reached; touch
+  not proven** (AVDD switching still unproven; device log
+  pending when this was written).
+
 ## v71 probe prepared — gate71 kill-path refusal (2026-12-21)
 
 - v70 on device: **steady lock screen** (photo Sun 20 Dec 10:37,

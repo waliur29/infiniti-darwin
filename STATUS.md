@@ -2342,3 +2342,527 @@ flashed, wiped or repartitioned.
 - GitHub: steady lock screen judged a big change (no earlier
   version proved a steady lock screen past logo/spinner);
   update to waliur29/infiniti-darwin requested separately.
+
+## Probe v71 result + v72 gate72 patch (2026-12-21)
+
+- v71 on device: logo blink regression, no lock screen. Capture
+  20/20, RAM-only. swap only 149 (v70: 6964), SpringBoard 50
+  execs, gate71 AVFlashlight 14/14 installed every life,
+  startup1 (`_completeStartupAfterMainSceneConnect:`) enter 49x
+  but exit 0x, gate71 signal REFUSED 0 (no sender pid line),
+  gate70 REFUSED 0, kill/raise REFUSED 0, mqTicks/rlTicks 0 in
+  all samples, no unlock line. Death right after startup1 enter
+  (wifid termination timestamp) on a ~5 s cycle: not SIGTERM,
+  not exit(). v71's new bundle together - constructor-time
+  14-method AVFlashlight swizzle, 100 ms signal reinstall+unblock
+  loop, startup-marker swizzles, -Oz build - regressed the v70
+  baseline (steady lock screen, swap 6964). Which element did it
+  is unknown; our package defect.
+- v72 (small hash-verified patch into the v71 folder, same
+  kernel and 9 system chunks, RAM-only, no auto reboot,
+  flash/wipe none): last proven v70 config restored exactly
+  (gate65/68/69/70 unchanged, sb_flashlight=0, -Os build) plus
+  minimal gate72 only. AVFlashlight `-init` alone made no-throw
+  (super init), installed lazily from the probe thread at ~3 s,
+  once, retrying until class/method appears - never in the
+  constructor, well before the proven 20 s flashlight_check
+  throw; hasFlashlight/isAvailable and all other methods
+  untouched. SIGTERM/SIGHUP/SIGQUIT/SIGUSR1/SIGUSR2 refused by
+  the once-installed gate68 handler with sender si_pid logged
+  (no reinstall/unblock loop). `_Exit`/`__exit`/`abort`/`kill`/
+  `raise` interposed passively (SpringBoard self-kill/exit
+  refused+logged, other processes pass through); `quick_exit`
+  is not interposed because the symbol does not exist in the
+  SDK libSystem or the iOS 27 dyld cache (checked - referencing
+  it could break dylib load). 1 s heartbeat marker
+  (`gate72 hb`) so SB life duration is clear. No startup-marker
+  swizzle. Fit note: v70 __TEXT had 8 bytes of page slack, so
+  -Os gate72 crossed a 16K page (146592 bytes); ~1.9 KB of older
+  verbose log strings were shortened (format specifiers
+  preserved, gate65-70 markers unchanged) to fit. Dylib 130080
+  bytes sha256
+  bd74af805410b09c28289800967b3babd1801df0391f624e1740bc75fe67a359,
+  fits the 135168 extent, exports identical to v70, interpose
+  entries 14 -> 19 (+5 gate72), vsync27 stub selector
+  save/reload verified by disassembly. hakios-small 22216704
+  bytes sha256
+  cbe425df7b6972ac6266dd91476614c3d7c872695a6456d7de201c71f8e5bd28
+  (489 jobs verified). Package
+  infiniti-ramboot-probe-v72-patch-PRIVATE.zip (6256516 bytes,
+  sha256 4b1ec5361e03f3706352ed2b5de0186f88d832ba20e1b4f6baf65a5f9a078572);
+  apply script hash-verifies every pre-existing file including
+  the 9 system chunks, replaces only
+  hakios-small.apfs/probe.ps1/SHA256SUMS.txt, refuses on any
+  mismatch; extraction + hash check verified locally.
+- Screen expectation: steady lock screen may return and Home
+  Screen may appear; logo blink/spinner may also continue -
+  not guaranteed. Proof: `gate72 armed`/`gate72 hb`/
+  `gate72 avf init no-throw` lines, `gate72 signal REFUSED`
+  with the gate68 si_pid line above it, `gate72 ... REFUSED`
+  exit-path lines, mq/rl ticks, unlock line, swap past 149,
+  SpringBoard pid stable. Device result pending; no flash/wipe.
+- GitHub: not updated - v72 is a baseline-restore patch, not a
+  proven big change.
+
+## Probe v73 result + v74 bootargs patch (2026-12-21)
+
+- v73 on device: no Apple logo at all - regression past blink.
+  Capture 20/20, hash OK, RAM-only, no auto reboot. Log only
+  99,732 bytes (v72: 1,266,216). Kernel panic before userspace:
+  launchd.darwin (pid 1) could not map the dyld cache
+  (`check_np(): -1, errno 12`, "dyld cache '(null)' not loaded",
+  "Library not loaded: /usr/lib/libSystem.B.dylib"), initproc
+  failed, panic. SpringBoard never started; swap/unlock/gate
+  markers all absent.
+- sb_delay=5 is NOT the proven cause: in the HackiOS reference
+  (inject_sb.c) sb_delay only sleeps in SpringBoard's constructor,
+  which never ran. v73 log is identical to v72 up to the dyld
+  cache line (init 35 checks OK, same payload/resident addresses,
+  same hakios-small family); v72 mapped the cache, v73 did not.
+  Only changes from v72: exact v70 hakios-small restored (proven
+  steady lock screen in v70) and bootargs 11 bytes longer
+  (sb_delay=5, 348 vs 337 bytes). Exact ENOMEM cause unknown -
+  flaky cache mapping vs cmdline-length layout shift not separated.
+- v74 (tiny hash-verified patch into the v73 folder, same kernel,
+  9 system chunks, v70 hakios-small and probe script unchanged,
+  RAM-only, no auto reboot, flash/wipe none): bootargs only -
+  diagnostic `bl_trace=1` removed, reference `sb_delay=5` and
+  `sb_flashlight=0` kept, bootargs back to the proven 337-byte
+  length (v70/v72). New bootargs sha256
+  62f28725747016f38e77da18436bb21baafb798e78e8e5dd250dfcb024e9d517.
+  Apply script hash-verifies every pre-existing file including
+  the 9 system chunks and refuses on mismatch; replaces only
+  bootargs.txt/SHA256SUMS.txt. Package
+  infiniti-ramboot-probe-v74-patch-PRIVATE.zip (4739 bytes,
+  sha256 d4ed9373a89a88994c21011a1f5112fa16f722726485253b30ea7bcb06944eef);
+  zip integrity verified locally. GitHub not updated: not a
+  proven big change.
+- Screen expectation: steady lock screen may return and Home
+  Screen may appear; logo blink/spinner may also continue - not
+  guaranteed. Proof: "dyld cache mapped" line,
+  registerAllTestRecipes answered, unlock line, swap past 155,
+  SpringBoard pid stable. Device result pending; no flash/wipe.
+
+## Probe v74 result + v75 gate75 patch (2026-12-21)
+
+- v74 on device: lock screen -> spinner repeat, touch did not
+  work. Capture 20/20, RAM-only, no auto reboot. swap 7971
+  (v70: 6964), surfaces 7895, backboardd pid 37 stable,
+  SpringBoard 36 execs (gate70 armed 36, REFUSED 0). The 4 lives
+  that reached lock screen/unlock each died at 20 s:
+  `flashlight (20 s)` then NSGenericException from
+  `[[AVFlashlight alloc] init]` (hasFlashlight false), despite
+  `sb_flashlight=0` - the shipped libhakios-sb still instantiates
+  AVFlashlight (reference inject_sb.c says sb_flashlight=0 makes
+  fix=false so that alloc should not happen; shipped image
+  behaviour does not match; kern.bootargs BOOT_LINE_LENGTH is
+  1024 on arm64, so not truncation). Remaining lives died
+  silently. `unlock: asked, answer 0` 4/4 times. Touch not
+  working is owner-reported; log shows input service/property
+  lines but no proven touch-event delivery to SpringBoard.
+- v75 (small hash-verified patch into the v74 folder, same
+  kernel and 9 system chunks, RAM-only, no auto reboot,
+  flash/wipe none): v70 config restored exactly (gate65/68/69/
+  70, -Os, bootargs unchanged 337 bytes with sb_flashlight=0
+  sb_delay=5) plus only minimal gate75 - AVFlashlight `-init`
+  alone made no-throw (super init), installed lazily once from
+  the probe thread at ~3 s, retrying every 100 ms until the
+  class/method appears, never in the constructor, well before
+  the proven 20 s flashlight_check throw (v72 gate72 avf part
+  reused). hasFlashlight/isAvailable untouched. No signal
+  refusal, no _Exit/kill/raise interpose, no heartbeat, no
+  startup marker (v71/v72 bundle regressed to logo blink).
+  Fit note: v70 __TEXT had 8 bytes of page slack, so gate75
+  alone crossed a 16K page (146400 bytes > 135168 extent);
+  v72's older verbose log-string shortenings kept (format
+  specifiers preserved, gate65-70 markers byte-identical).
+  Dylib 129888 bytes sha256
+  a1c0c6c0c78518c1f2e9b49b983e49f3fbb4aa13d90bb7717e2e8fb6095a1624,
+  fits the 135168 extent, exports identical to v70 (15),
+  interpose section same size as v70 (14 entries).
+  hakios-small 22216704 bytes sha256
+  569fd6a2d42aeb5b567769caefeae4e7454fc8c922b01163bce73eeb181e6511
+  (489 jobs verified). Package
+  infiniti-ramboot-probe-v75-patch-PRIVATE.zip (6240997 bytes,
+  sha256 0f813782ae246fccb4fa3ebed687b7f36eff3dc43d8b32b8a325869b54099419);
+  apply script hash-verifies every pre-existing file including
+  the 9 system chunks and bootargs, replaces only
+  hakios-small.apfs/probe.ps1/SHA256SUMS.txt, refuses on any
+  mismatch; extraction + hash check verified locally.
+- Screen expectation: lock screen may stay steady past 20 s and
+  Home Screen may appear; spinner/respring may also continue,
+  touch/unlock fix not proven - not guaranteed. Proof:
+  `gate75 avf init no-throw` / `gate75 avf init` lines, no
+  NSGenericException at 20 s, unlock line, swap past 7971,
+  SpringBoard pid stable. Device result pending; no flash/wipe.
+- GitHub: not updated - not a proven big change yet.
+
+## Probe v75 result + v76 flashlight_check no-op patch (2026-12-21)
+
+- v75 on device: logo stuck, swap only 2, mqTicks/rlTicks 0, unlock
+  0, SpringBoard 16 lives, gate75 AVFlashlight -init no-throw
+  installed once (#30 ~3 s, first life only). Capture 20/20.
+- Reverse pattern proven across versions: every AVFlashlight
+  swizzle version regressed (v66 swap 50, v71 149, v72 155, v75 2);
+  without swizzle lock screen proved (v70 swap 6964, v74 7971).
+- Symbolication (dyld cache .symbols): v74 20 s exception alloc is
+  SpringBoardUI SBUIFlashlightController's own async
+  [[AVFlashlight alloc] init] (_performAsyncDefaultInitalization,
+  no hasFlashlight check), triggered by flashlight_check's
+  [SBUIFlashlightController sharedInstance] call; sb_flashlight=0
+  itself worked (fix=false, torch takeover skipped).
+- v75 silent main thread: LaunchServices global unfair lock wait
+  (_LSContextInitCommon ulock_wait2), holder in LS database reseed
+  XPC reply wait; lsd crashed signal 10 repeatedly. Same stack in
+  v74 first life cleared by ~stack #18; v75 never cleared.
+  Gate75 as cause unproven; timing vs indirect effect unknown.
+- v76 (small hash-verified patch into the v75 folder, same kernel
+  and 9 system chunks, RAM-only, no auto reboot, flash/wipe none,
+  bootargs unchanged 337 bytes): exact v70 hakios-small restored,
+  no swizzle, no libhakios rebuild. Only libhakios-sb.dylib extent
+  (block 4773) changed: _flashlight_check entry instruction
+  (0xb514) patched to ret, re-signed ldid -S, size unchanged
+  132464; image diff vs v70 is 81 bytes (patch + signature).
+  hakios-small-v76 sha256
+  3eb02feba5a64dfc81f1d0cb1429bdffa505e108ad53234df506c6b32c5d2b6e.
+  Package infiniti-ramboot-probe-v76-patch-PRIVATE.zip (6261737
+  bytes, sha256
+  d463b12b59ac4408626efb4d2b17a4f3283a415f0d769921413adec4fd0cfcbe);
+  apply script hash-verifies every pre-existing file including
+  the 9 system chunks and bootargs, refuses on mismatch; zip
+  integrity verified locally. GitHub not updated: not a proven
+  big change.
+- Screen expectation: lock screen may return and stay past 20 s,
+  Home Screen may appear; spinner/respring/logo may also continue
+  - not guaranteed. Proof: no flashlight (20 s) line, no
+  NSGenericException, mq/rl ticks, unlock line, swap past 2,
+  SpringBoard pid stable. Device result pending; no flash/wipe.
+
+## Probe v76 result — logo blink; ret proven innocent, no v77 fix yet (2026-12-21)
+
+- v76 on device: logo blink, no lock screen. Patch-log hash OK,
+  probe capture 20/20, platform infiniti, bootargs 337 bytes
+  (sb_flashlight=0 sb_delay=5), RAM-only, no auto reboot.
+  swap 146, SpringBoard 48 lives (gate70 armed 48, REFUSED 0),
+  unlock 0, flashlight (20 s) 0, NSGenericException 0,
+  mqTicks/rlTicks 0. Parent observation corrected: first life
+  DID reach CSProminentTextElementView init (#1) and (#2);
+  what never arrived in any of the 48 lives is
+  registerAllTestRecipes answered locally / unlock.
+- Marker table (lives / registerAll answered / unlock /
+  flashlight-20s / swap): v70 52/51/2/1/6964, v71 50/0/0/0/149,
+  v72 51/0/0/0/155, v74 36/36/4/4/7971, v75 16/0/0/0/2,
+  v76 48/0/0/0/146. In lock boots (v70/v74) nearly every life,
+  even short ones, passes CSP -> UIFont _variantWeight ->
+  registerAll -> death ~0.2 s later; long lives (v70: 2,
+  v74: 4) reach unlock and die at the proven 20 s flashlight
+  exception. In blink boots every life dies between
+  _variantWeight and registerAll. Per-boot state, not a
+  per-life coin flip.
+- v76 ret is PROVEN innocent for the early death: image diff
+  vs v70 is exactly 81 bytes (4-byte ret at libhakios-sb
+  _flashlight_check 0xb514, verified by nm/objdump, plus
+  re-sign signature bytes; same kernel/chunks/bootargs,
+  probe.ps1 differs only in comments/log strings).
+  flashlight_check is only called from dispatch_after 20 s /
+  60 s / notify on the main queue (inject_sb.c); in v76 the
+  main queue never ran (mqTicks 0) and no flashlight line
+  appeared, so the patched code never executed before death.
+  libhakios-sb itself loaded every life (activation/display
+  links markers 48-49x). The ret still stands as the fix for
+  the proven 20 s exception, unproven on device only because
+  no v76 life lived that long.
+- Who kills SpringBoard: still NOT proven. Excluded by log:
+  exit/_exit (gate70 REFUSED 0), SIGTERM/SIGHUP/SIGQUIT/
+  SIGUSR1/2 and fatal signals (gate68 handler armed 48/48,
+  never fired; v71 signal-refusal and v72 _Exit/__exit/abort/
+  kill/raise interposes also REFUSED 0), crash (no kernel
+  signal line for SpringBoard, while other processes' SIGKILL/
+  signal deaths are logged in the same log), jetsam (no
+  memorystatus line). Remaining: external SIGKILL (but no
+  kernel SIGKILL line for SpringBoard in any run), or a
+  syscall-level exit_with_reason/terminate path bypassing
+  interposes. Death timing fits a deadline during synchronous
+  startup: short-life cycle = sb_delay 5 s + ~0.2 s (v70) to
+  ~1.2 s (v74) of startup; v76 ~0.97 s, dying earlier in the
+  sequence than v70 despite dying later in time - slower
+  startup losing a race. First life in ALL versions (lock and
+  blink) blocks ~6 s in LaunchServices _LSContextInitCommon
+  unfair-lock wait (symbolicated, ipsw dyld a2s/a2f against
+  the local Darwin 27 cache), then proceeds; v76 stack #21
+  symbolicates inside CSProminentTextElementView init ->
+  SwiftUI UIHostingView creation - normal startup work, not
+  a death site. Per-boot variables never controlled: random
+  serial/ECID identity every boot (loader log line), epoch,
+  ASLR slide, daemon/LS-database race outcome. No version
+  was ever rerun unchanged (no A/A test), so every
+  "swizzle regressed / no-swizzle locked" pattern is
+  confounded with per-boot variance.
+- Decision: NO v77 fix patch - root cause not proven, and a
+  new patch would repeat the complained-of pattern. Next
+  step is the missing A/A experiment: rerun v76 exactly as
+  already applied in the Desktop infiniti-ramboot-probe-v42
+  folder (fastboot, 1-probe.cmd, nothing to download, RAM
+  only, no flash/wipe, no auto reboot). If lock screen
+  returns and stays past 20 s, per-boot race and the ret
+  fix are both proven in one run. If blink repeats, a
+  diagnostic-only v77 (exit_with_reason/terminate interpose
+  + timestamped startup markers, screen likely blink) is
+  justified next. Screen expectation for the rerun: either
+  steady lock screen past 20 s / Home Screen, or logo blink
+  again - not guaranteed either way. Proof either way:
+  registerAll answered count, unlock line, flashlight (20 s)
+  line absence, swap, SpringBoard pid stability.
+  GitHub not updated: not a big change.
+
+## v76 full consolidated package (2026-12-21)
+- Owner asked for the full file with system included. Built
+  `infiniti-ramboot-probe-v76-full-PRIVATE.zip` (4,543,596,886 bytes,
+  sha256 `1ba89197d3d03eefb32d51c0dc2160306355bde08b3af629923df5a5c56ffb22`):
+  exact v76 config (v70 proven + flashlight_check no-op ret,
+  bootargs 337 bytes sb_flashlight=0 sb_delay=5) with kernel,
+  loader, probe-loader, hakios-small, board files and all 9 system
+  chunks in one fresh folder; no dependence on the old folder.
+  All 19 SHA256SUMS entries verified OK before zipping; zip
+  integrity test passed. RAM-only, no auto reboot, no flash/wipe.
+  Private; GitHub not updated (not a big change).
+
+## Probe v76 full result + v77 Synaptics touch patch (2026-12-21)
+
+- v76 full on device: lock screen steady, time changing, no
+  spinner, flashlight exception 0, capture 20/20, SpringBoard
+  1 life, mq/rl ticks running, unlock answer 0. Touch does not
+  work. Proven cause: board.dts had no touch feature and the
+  kernel had no Synaptics driver; input service/backboardd run
+  (hakios: input lines, touch detection mode changes) but no
+  event reaches /dev/hakios-touch.
+- Wiring from the phone DTB: Synaptics S3910 on spi@1a80000
+  (qupv3 wrap4 se0), MISO gpio48 MOSI gpio49 CLK gpio50 CS
+  gpio51, irq gpio158, reset gpio159, io supply pmh0101_l4
+  (L4B_E0, RPMh ldob4), analog supply a PMIC GPIO (pmh0110
+  gpio9) the firmware leaves on. Clocks from gcc-kaanapali.c:
+  wrap_4 m-ahb 0x23548, s-ahb 0x2354c, wrap4 s0 CBCR 0xa9004,
+  vote register 0x52018, votes 25/24/22/23/26.
+- v77 (small hash-verified patch into the Desktop
+  infiniti-ramboot-probe-v76-full folder, same hakios-small and
+  9 system chunks, bootargs unchanged 337 bytes sb_flashlight=0
+  sb_delay=5, RAM-only, no auto reboot, flash/wipe none): new
+  kernel with board/synaptics.c - Synaptics TCM SPI driver
+  reusing geni_spi.h (GENI FIFO, pin function kept as found)
+  with GPIO bitbang SPI mode 0 fallback (fts.c pattern),
+  reset/irq GPIO, io supply vote, TCM run-application /
+  identify / get-application-info / enable-report, custom
+  50-byte report (synaptics_report.h) and default 1+11n report
+  decode, posts DOWN/MOVE/UP to /dev/hakios-touch, gate
+  markers for every link (thread/map/start/avdd/supply/clocks/
+  engine/spi/reset/identify/app-info/enable/finger DOWN) plus
+  raw message logging. Board feature touch-synaptics +
+  touch { } wiring in board/board.dts; driver starts by the
+  board feature alone (no bootarg change). Kernel rebuilt
+  exit 0 (llvm-23, 19611752 bytes, sha256
+  2b7aade406e6530b8ce199327bc35b6547c6d370f409acf140d8fd5253ed95a9;
+  strings prove synaptics gate lines). Package
+  infiniti-ramboot-probe-v77-patch-PRIVATE.zip (7405090 bytes,
+  sha256
+  4d814fa005fd7c31b075f830e321611107af747735a57afb18b341e47f9a6bb9);
+  apply script hash-verifies every pre-existing file including
+  the 9 system chunks and bootargs, replaces only kernel,
+  board/board.dts, probe.ps1, SHA256SUMS.txt, refuses on any
+  mismatch; all hashes + zip integrity verified locally.
+- Screen expectation: lock screen may stay steady and touch/
+  swipe may work, Home Screen may appear; lock screen with
+  touch still dead is also possible (TCM framing, analog
+  supply and report layout unproven on this device) - not
+  guaranteed. Proof: synaptics: gate lines, identify part,
+  finger DOWN lines, unlock line, swap, SpringBoard pid.
+  Device result pending; no flash/wipe.
+- GitHub: steady lock screen + spinner gone is a big change,
+  but the update was not done in this run (patch first);
+  still pending, code/docs only.
+
+## Probe v77 result + v78 touch-isolation patch (2026-12-21)
+
+- v77 on device: logo then black screen. Capture 20/20, RAM-only.
+  swap only 4 (layers 0x0 after swap #3/#4 cleared them, same
+  initial swaps as v76), vsyncDelivered frozen 620, panel scan
+  still 120 Hz, backboardd pid 37 alive, SpringBoard 1 life
+  alive (cpu rising) but mqTicks/rlTicks 0 in every sample,
+  registerAllTestRecipes answered 0 (not 1), unlock 0.
+- Gate68 stack symbolicated (ipsw dyld a2s, local Darwin 27
+  cache): early main thread in LaunchServices
+  _LSContextInitCommon / __LAUNCH_SERVICES_WAS_ASKED_TO_PERFORM_
+  BLOCKING_IO_ON_THE_MAIN_QUEUE__ + NSXPC send; later (#20-#60,
+  identical) main thread in BoardServices
+  BSXPCServiceConnectionMessage sendSynchronouslyWithError:
+  from ActivityKit - a synchronous XPC wait that never returns,
+  so the main queue never ran and no lock-screen window/frame
+  was created. Same race class as the proven per-boot variance:
+  exact v76 config gave both logo blink (mq 0) and steady lock
+  screen, so v77's black screen is NOT proven driver-caused;
+  v77 bring-up (seconds of bitbang command reads + 80 ms polling
+  of 256 bytes) ran through the startup window and may have
+  shifted timing - unproven either way.
+- Touch controller dead, proven: supply FAIL ldob4 address 0
+  (cmd_db at 0x81c60000 matches DTB aop_cmd_db_region; name vs
+  mapping vs database not separated - no other cmd_db user is
+  proven on infiniti), pins as found function 0 so GENI never
+  drove them (driver kept found function), bitbang commands
+  0x14/0x20/0x05 all no answer in 1 s, irq gpio158 high
+  throughout, polls 2250 messages 0. AVDD (pmh0110 gpio9
+  enable2v8) was never switched - "firmware leaves it on" is
+  unproven; SPMI arbiter is v8 (chnl_map) and soc.dtsi has no
+  channel-map, so no AVDD write was attempted in v78.
+  DTB: spi@1a80000 status ok, synaptics nodes disabled,
+  hbp_spi okay, vcc_1v8 = pmh0101_l4 (L4B_E0, 1.8 V),
+  power-delay-ms 200, reset-active 10, reset-delay 80,
+  spi-max-frequency 10 MHz, pinctrl qup4_se0_l0..l3 drive 4 mA.
+  pinctrl-kaanapali.c: gpio48-51 funcs [gpio, qup4_se0, ...],
+  so qup4_se0 = pin function 1 (fts.c/goodix.c PIN_FUNCTION_SPI).
+- v78 (small hash-verified patch into the Desktop
+  infiniti-ramboot-probe-v76-full folder, now at v77; same
+  board.dts/hakios-small/9 system chunks, bootargs unchanged
+  337 bytes sb_flashlight=0 sb_delay=5, RAM-only, no auto
+  reboot, flash/wipe none; kernel only): touch bring-up
+  deferred 45 s after thread start (out of the SpringBoard
+  startup race; lock screen first), GENI pin function 1 set
+  (4 mA, bias-disable) with bitbang fallback + reset + identify
+  retry in the same run if GENI identify fails, supply gate
+  logs cmd_db magic/version/VRM slave counts and every ldo*
+  rail name/address and votes the unique b4 rail if the exact
+  name misses, DTB power-delay 200 ms before reset release,
+  command reads and polling irq-gated (2 s fallback read;
+  v77 read 256 bytes by hand every 80 ms regardless).
+  Kernel rebuilt exit 0 (llvm-23 via xnu-clang in the assembled
+  xnu-12377-hakios tree, synaptics.o recompiled, 19611784
+  bytes, sha256
+  f04120b5387e1d96afea9b1355e693a9e6a19a44cea93f73477cff6a55382136;
+  strings prove gate defer/pin function 1/b4 rail/bitbang
+  fallback lines). Package
+  infiniti-ramboot-probe-v78-patch-PRIVATE.zip (7405498 bytes,
+  sha256
+  4fbaca94cf7d572509aa1cabfe3176fc17077709279b8bfe97731da97bf4c87f);
+  apply script hash-verifies every pre-existing file including
+  the 9 system chunks, board.dts and bootargs, replaces only
+  kernel/probe.ps1/SHA256SUMS.txt, refuses on any mismatch;
+  all 19 SHA256SUMS entries + zip integrity verified locally.
+- Screen expectation: steady lock screen may return; touch may
+  work after ~45 s and Home Screen may appear; logo/black or
+  lock screen with touch still dead (AVDD/supply name/report
+  layout unproven) also possible - not guaranteed. Proof:
+  synaptics gate defer/supply rail list/spi/identify/finger
+  DOWN lines, mqTicks, registerAll answered, unlock, swap,
+  SpringBoard pid. Device result pending; no flash/wipe.
+- GitHub: not updated - regression-fix/diagnostic patch, not a
+  proven big change (v76-full steady-lock update still pending).
+
+## Probe v78 result + v79 gate79 kernel exit-refusal patch (2026-12-21)
+
+- v78 on device: logo blink. Capture 20/20, platform infiniti,
+  bootargs 337 bytes (sb_flashlight=0 sb_delay=5), RAM-only, no
+  auto reboot. swap 188, SpringBoard 63 lives (gate70 armed 63,
+  REFUSED 0), registerAll answered 0, unlock 0, mq/rl ticks 0,
+  flashlight/exception 0. First 3 SB lives died before synaptics
+  gate start (line 3037; gate70 armed lines 1166/2336/2540), so
+  the blink is NOT touch-driver-caused; bring-up was deferred
+  45 s as designed. Touch still dead: supply FAIL ldob4 address
+  0, b4 rails 0, no VRM rail name starts "ldo" (124 entries),
+  GENI (pin function 1) and bitbang commands both no answer,
+  irq high, messages 0. AVDD still never switched (unproven).
+- Root cause by elimination, now kernel-proven paths: the kernel
+  logs every SIGKILL with sender (kern_sig.c psignal), every
+  abort_with_reason and every signal exit with a reason
+  (kern_exit.c); no such line names SpringBoard in any blink or
+  lock log, gate68 signal/atexit never fired, gate70 exit/_exit
+  interposes never fired (cache-internal callers bypass
+  interpose), task_terminate refuses BSD tasks. Remaining path:
+  SpringBoard exits itself via the clean exit(2) syscall ~1 s
+  after its constructor (cycle 6.09 s = sb_delay 5 + ~1.09 s;
+  first life longer, LS _LSContextInitCommon unfair-lock wait
+  under FBProcess watchdog-policy creation, 12 stack samples in
+  lock and blink boots alike). Per-boot race: same config gave
+  lock (v70 swap 6964/51 answered, v74 7971/36, v76-full 1 life
+  steady) and blink (v71/v72/v75/v76/v78, answered 0); in blink
+  boots every life dies between CSProminentTextElementView init
+  and registerAllTestRecipes, in lock boots nearly every life
+  passes registerAll. Who inside SpringBoard calls exit is
+  still unknown - v79 logs the caller.
+- v79 (small hash-verified patch into the Desktop
+  infiniti-ramboot-probe-v76-full folder, now at v78; same
+  board.dts/hakios-small/9 system chunks/probe.ps1, bootargs
+  unchanged 337 bytes, RAM-only, no auto reboot, flash/wipe
+  none; kernel only): gate79 in bsd/dev/arm/systemcalls.c -
+  SpringBoard exit(2) syscall refused in kernel, caller logged
+  (rval, pid, tid, slide, lr, frame chain) and the calling
+  thread parked instead of ending the process; gate79 marker
+  in kern_exit.c exit_with_reason logs every SpringBoard exit
+  path (rv/signaled/reason/caller/current proc) if death
+  bypasses the exit syscall. Synaptics: supply vote unchanged
+  (no guess); every VRM rail name dumped (rail4 + address when
+  the name carries '4') so the next version votes from proof.
+  Kernel rebuilt exit 0 (llvm-23 via xnu-clang, 19611904 bytes,
+  sha256
+  32875a2f7248c785a3911930764094d01ceb6fb592ab2bf0d6efb034394906eb;
+  strings prove gate79/rail4 lines). Package
+  infiniti-ramboot-probe-v79-patch-PRIVATE.zip (7401719 bytes,
+  sha256
+  e928bba71a20dd9da6ab6b3262764af765cd35e0331929e53fb2b224c385868b);
+  apply script hash-verifies every pre-existing file including
+  the 9 system chunks, board.dts, probe.ps1 and bootargs,
+  replaces only kernel/SHA256SUMS.txt, refuses on any mismatch;
+  SHA256SUMS 19 entries verified against the local folder
+  (board.dts/probe.ps1 are the v78 hashes, local folder is v76
+  state) + zip integrity verified. probe.ps1 unchanged, so
+  probe-log.txt first line still says v78; kernel is v79.
+- Screen expectation: blink may stop and lock screen may stay
+  steady (Home Screen may appear) if the parked exit thread is
+  not the main thread; logo stuck also possible if it is -
+  not guaranteed. Touch may still be dead (rail name dump this
+  run, vote next). Proof: gate79 REFUSED line with caller,
+  gate79 exit_with_reason line, registerAll answered, mqTicks,
+  unlock, swap, SpringBoard pid stable, synaptics rail names.
+  Device result pending; no flash/wipe.
+- GitHub: not updated - not a proven big change yet (v76-full
+  steady-lock update still pending).
+
+## Probe v79 result + v80 L4B_E0 supply vote patch (2026-12-21)
+- v79 on device: lock screen steady, touch/swipe dead. Capture
+  20/20, SpringBoard 1 life (pid 32), registerAll answered 1,
+  unlock answer 0, mq/rl ticks running, flashlight exception 0.
+  gate79 fired 0 times - exit park not triggered, this was a
+  lock boot; park remains unproven on a blink boot.
+- Touch dead proven: supply FAIL ldob4 (address 0), GENI and
+  bitbang commands no answer, irq gpio158 high, messages 0.
+  v79 rail dump proved pmh0101_l4 rail name is L4B_E0 at
+  0x40800 (DTB vcc_1v8 = L4B_E0). AVDD pmh0110 gpio9 still
+  never switched, unproven.
+- v80 (small hash-verified patch into v76-full folder at v79,
+  kernel only, bootargs 337 bytes unchanged, RAM-only, no auto
+  reboot): supply_on votes proven L4B_E0 when ldob4 misses.
+  Kernel 19611928 bytes sha256
+  e60802a1a1093c43ac0e3a766a03c0547d63371847cd61a30418d2b3c1ee2c01,
+  build exit 0, strings verified. Package
+  infiniti-ramboot-probe-v80-patch-PRIVATE.zip (7402015 bytes,
+  sha256 e261d1e285d6410d4110a34b60af1609cde7860ffab8b587697e3aaed5ae35b9),
+  zip integrity + SHA256SUMS verified.
+- Screen expectation: lock screen steady, touch/swipe may work
+  after ~45 s and Home Screen may appear; touch may still be
+  dead if AVDD is off; blink also possible - not guaranteed.
+  GitHub not updated (steady-lock big-change update still pending).
+- Note (2026-12-21 user spotted): v80 patch is kernel-only, so
+  probe.ps1 banner in the folder still says v78. Verified v80
+  kernel hash e60802a1... differs from v79 kernel 32875a2f...
+  and matches SHA256SUMS. Future patches must also update the
+  probe.ps1 banner text to the current version.
+
+## Probe v80 result (2026-12-21)
+- v80 on device (owner report + photo): lock screen steady
+  (Mon 21 Dec, "Swipe up to open"), no spinner, clock updating,
+  flashlight exception gone. Touch/swipe still does not work and
+  nothing appears after the lock screen. **Home Screen not
+  reached; touch not proven.** Device log for this run was still
+  pending when this was written, so the touch-controller state
+  under the L4B_E0 vote (and the AVDD question) is unknown.
+- GitHub updated to v80 at the owner's request (steady lock
+  screen, spinner and flashlight exception gone; touch/Home
+  Screen explicitly not proven). Only code/docs published;
+  private packages/binaries/logs/firmware stay private.

@@ -1,19 +1,17 @@
-# OnePlus 15 (infiniti) RAM boot probe v71 - PRIVATE. Nothing flashed/wiped.
-# v70 result: lock screen steady (photo Sun 20 Dec 10:37, Swipe up to
-# open), then spinner again. swap 6964, surfaces 6856, vsync 17111,
-# backboardd pid37 stable; SpringBoard 52 execs, gate70 REFUSED 0.
-# First SB died at 20s: flashlight_check AVFlashlight init threw
-# NSGenericException despite sb_flashlight=0. Later lives died silently
-# ~1.2s, relaunching on the ~5.2s ThrottleInterval cycle; no crash/
-# atexit/signal/SIGKILL log (plain SIGTERM/clean exit leaves no kernel
-# line here), so an external SIGTERM-like kill is most likely.
-# v71 gate71, all together on gate65/68/69/70 + sb_flashlight=0:
-# AVFlashlight no-throw swizzle (hasFlashlight/isAvailable NO),
-# SIGTERM/HUP/QUIT/USR1/USR2 refused with sender si_pid logged and
-# handler reinstalled+unblocked every 100ms, _Exit/kill/raise
-# interposed (self-kill refused), startup markers. Same kernel/chunks.
-# Screen: lock screen may stay and Home Screen may appear; spinner/
-# respring may also continue - not guaranteed. No auto reboot.
+# OnePlus 15 (infiniti) RAM boot probe v80 - PRIVATE. Nothing flashed/wiped.
+# Bug details (v75): logo stuck, swap 2, mqTicks 0, unlock 0, SB 16
+# lives. Every AVFlashlight swizzle version regressed (v66 swap 50,
+# v71 149, v72 155, v75 2); without swizzle lock screen proved
+# (v70 swap 6964, v74 swap 7971). Reverse cause: the swizzle bundle.
+# Fix details (v76): exact v70 hakios-small restored (gate65/68/69/70,
+# bootargs unchanged 337 bytes sb_flashlight=0 sb_delay=5), no
+# swizzle, no libhakios rebuild. Only libhakios-sb flashlight_check
+# made said-only by one instruction patch, so the proven 20 s
+# AVFlashlight NSGenericException alloc never happens.
+# Same kernel and 9 system chunks, RAM-only, no auto reboot,
+# flash/wipe none.
+# Screen: lock screen may return and stay past 20 s, Home Screen
+# may appear; spinner/respring may also continue - not guaranteed.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -33,8 +31,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v71 (RAM only, no flash, no wipe)"
-Log "v70: lock screen steady then spinner, swap 6964, SB 52 execs, gate70 REFUSED 0, first SB flashlight exception at 20s, later silent ~1.2s deaths on ~5.2s cycle. v71 gate71: AVFlashlight no-throw, SIGTERM/HUP/QUIT/USR refused with sender logged, _Exit/kill/raise refused, startup markers; gate65/68/69/70 + sb_flashlight=0 kept. Lock screen may stay, Home Screen may appear, not guaranteed. No auto reboot."
+Log "OnePlus 15 RAM boot probe v76 (RAM only, no flash, no wipe)"
+Log "v75: logo stuck, swap 2. v76: exact v70 config restored, no AVFlashlight swizzle, flashlight_check no-op, bootargs unchanged 337 bytes. Lock screen may return and stay past 20s, Home Screen may appear, not guaranteed. No auto reboot."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {
