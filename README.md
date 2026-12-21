@@ -5,7 +5,7 @@ Experimental RAM-only porting work to boot iOS on the OnePlus 15
 Gen 5 **SM8850 / canoe**) via UEFI and the HackiOS loader — no
 flashing, no wipe, Android stays untouched.
 
-> **⚠️ Experimental — steady lock screen (v76-full/v79/v80, "Swipe up to open", clock updating, no spinner, flashlight exception gone); touch/swipe still does NOT work and the Home Screen has NOT been reached yet.**
+> **⚠️ Experimental — steady lock screen and touch input working (v88: Synaptics S3910 identified, touch reports reaching SpringBoard, swipes open search/keyboard and Control Center on video) but coordinates were scrambled; v89 installs a known touch-report config and parses it generically — device result pending. Home Screen has NOT been reached yet.**
 
 > **2026-12-20 root-cause review:** v42–v46 stop at the same Apple logo (v46 log verified: SpringBoard crash loop cured, frame still not presented). Logs prove surfaces are created but no swap/present call is ever made, v47 kernel recognised the infiniti board but cmdpanel did nothing (panel not in command mode) and the SpringBoard crash loop returned; v48 removed panel_autorefresh and the crash loop cleared (zero signal 10, log verified), so autorefresh caused the v47 regression; the rebuilt infiniti kernel is cleared. Frame still not presented. v49 enabled display-scan (SM8850/Kaanapali clock offsets from mainline gcc-kaanapali.c/dispcc-kaanapali.c); on device the logo stayed, capture 20/20, zero signal 10, frame still not presented, and the log proves display-scan start ran (gcc/dispcc/intf1 mapped) but not which step failed — silent returns — while display_clocks never ran behind the gpu-a660 gate. v50 proved display-scan step by step on device: clocks on, GDSC powered, scan OK — but timing_engine_en 0 and every timing register 0 (frame 59296, line 1), no panel-scan calibration, no swap/present call, logo stayed. INTF register offsets verified exact against mainline dpu_hw_intf.c, but the panel INTF base is unproven (mainline intf_1 0x18e000 vs DSI ctrl0 mdp_intf_base 0x998f000); v51 proved the panel INTF is MDSS+0x18f000, command-mode TE autorefresh scanning at ~120 Hz (frame 164243->164255 in 100 ms, tear_autorefresh 0x80000001); the display pipeline is alive and timing registers reading 0 is expected for command mode. The blocker is userspace never swapping/presenting, and vsync notification type 9 (requested by backboardd, type 5 never requested) was refused by our kernel's 8-type cap. v52 proved the type-9 vsync fix on device (types 7+9 accepted, vsync delivered at 60 Hz) but only 2 swaps were ever made and the logo stayed; the panel scan model never set (continuous ~120 Hz readout rejected as implausible, outcome lines lost as printf) and wait-state never armed (it sat behind the GPU gate infiniti lacks — our defect). v53 was an all-in-one patch (wait-state armed from the framebuffer start, panel scan calibration logging, extended fb-state, first-swap detail); on device the logo stayed, capture 20/20, wait-state ran (backboardd/SpringBoard pids stable, main threads waiting, CPU still rising) but only 2 swaps were ever made. Its panel scan calibration failed with `last frame 0 line 0` while the same INTF counter moves at ~120 Hz: scanCalibrate() sets its 100 ms deadline before hakios_display_scan_start(), whose intf-probe sleeps 100 ms, so the calibration loop never ran and the continuous panel model was never tested (our defect). v54 reset that deadline after scan start and on device the panel scan passed (121 Hz, modelOk 1, phase-aligned vsync, vsyncDelivered 17946) yet only 2 swaps were ever made and the logo stayed. Disassembling the Darwin 27 IOMobileFramebuffer.framework then found the real defect (ours, since v52): notification type 9 is ReqDCPReset, not vsync (vsync is type 5, NeedSwap 6, Relbufinfo 7, FrameInfo 3), so the kernel had been telling CoreAnimation to reset the display 60 times a second; IsMainDisplay also answered 0, GetDisplayArea 0x0 and SupportedFrameInfo 0 tags. v55 never sends type 9, drives vsync type 5 with NeedSwap on the refresh timer, sends Relbufinfo/FrameInfo after each swap and fixes those selector answers; on device (2026-12-20) the DCP-reset spam was cured (power selector 1, swapWait 5, vs v54 ~35903/35895), FrameInfo was armed and delivered twice (fiMask 0x7e), capture 20/20, log 546933 bytes, platform infiniti, no panic, zero signal 10, CoreData disk-full 0 — but swap stayed 2, vsync/needSwap/relbuf stayed 0 (notifyMask 0x288, callbackMask 0x208) and the Apple logo stayed with no lock/Home Screen. Disassembling the Darwin 27 QuartzCore then found the next blocker: `ca_vbl`/`CA_FORCE_TIMER` is dead in Darwin 27, the AccelServer constructor clears the VBL flag bit (`this+0x61f` bit 1) and no code path sets it, so CoreAnimation always takes its own timer road and never calls EnableVSync; NeedSwap is not even imported, and the Relbuf port has no callback. v56 adds a libhakios Darwin 27 address-guarded hook (gated by `ca_vbl=1`) that sets the VBL bit in `add_vsync_source`/`set_vsync_enabled`, plus kernel relbuf port-refCon delivery with the real SWAP_ID, a SupportedFrameInfo output-count bug fix, zeroed setter outputs, VRR fixed at 60 Hz and selector/GetBlock IOLog diagnostics; small hash-verified patch into the v55 folder, RAM-only, no auto reboot. On device the hook fired, the VSync callback was set and swaps rose 2 -> 15 (relbuf/frameInfo 15 each), but every backboardd crashed after its first swap (signal 11, pc 0) and vsyncDelivered stayed 0: our relbuf delivery put the zero port refCon in the async callout slot, and VSync had a callback but no port of its own. v57 (kernel-only patch into the v56 folder) never sends a zero-callout notification (relbuf suppressed and counted) and delivers VSync/NeedSwap on the shared registered port; on device the crash was cured (zero signal 11/10) and vsyncDelivered reached 17937 (60 Hz), but swap stayed 2, relbufSuppressed was 2 and callbackMask was 0x228 (no type-7 relbuf callback) with the logo stuck. Two root causes, both ours: the kernel never published the SupportRelbufInfoCb property, so the framework's relbuf API answered "unsupported", CoreAnimation never set the relbuf callback and the double-buffer pool's 2 buffers were never released; and the vsync payload's second value (presentation time) was `now` instead of `now+period`, so CoreAnimation's deadline gate held the commit. v58 fixes both together (SupportRelbufInfoCb=1 OSNumber before registerService, presentation time now+period, SwapWait writes out[0], libhakios stub preserves x16/x17); on device the relbuf callback was set (callbackMask 0x2a8, relbuf delivered 2, vsyncDelivered 17940) but swap stayed 2 with the logo stuck. The symbolicated CA stack (vsync_callback -> wait_for_relbuf_info -> render_for_time/collect) and disassembly then proved the next bug, ours in every version: the vsync payload third value must be the frame duration, and the kernel sent a counter (~0), so the deadline gate (presentation+duration vs server+0x500) took the collect-only path. v59 is an all-gates patch: duration fix, triple buffering (double-buffer env removed), kernel fb-payload + send/drop + per-pid counters, and libhakios gate59 hooks on wait_for_relbuf_info/render_for_time/collect plus set_vsync_enabled caller LR, so one run either commits frames or proves the exact blocking gate; small hash-verified patch into the v58 folder, RAM-only, no auto reboot. On device v59 REGRESSED (swap 0, vsyncDelivered 0, callbackMask 0x288, power 0, gate59 render only 5, add_vsync_source never called): disassembly proved the gate59 stub selector in caller-saved w17 was clobbered by gate59_fields across the C call, dispatch fell through to reloc0 and render_for_time's body never ran (our defect; kernel duration fix innocent). v60 saves the selector to [sp,#88] across the call (verified in the built dylib), keeps gate59 hooks and the duration fix, and restores CA_FORCE_DOUBLE_BUFFERING=1; small hash-verified patch into the v59 folder, RAM-only, no auto reboot; On device v60 recovered the logo and swap 2, but vsync delivered only 8 times before CoreAnimation cleared the type-5 callback: disassembly proves normal CA idle shutdown (srv+0x618 countdown 3->0 while srv+0x500=inf; v58's 17940 vsyncs were the wrong-duration deadline never expiring), so nobody schedules new frames and SpringBoard/PosterBoard create no surfaces. v61 restores triple buffering and adds gate61 hooks on CA schedule/disable to prove whether schedule is called and where it stops; small hash-verified patch into the v60 folder, RAM-only, no auto reboot; device result pending. Screen expectation: the Apple logo may stay; lock/Home Screen is possible if the buffer pool was the blocker. v61 on device: logo, swap 2, vsync 8 then idle-disable, schedule only 8 early calls, no surfaces — triple buffering changed nothing. v62 (gate62 hooks, CA_ALWAYS_RENDER=1, soft backlight): dim logo, schedule/render >18k, vsync 17940, but SpringBoard main queue never serviced and no window. v63 proved main queue and runloop both 0 ticks in 30 probes. v64 stack samples symbolicated the block: SpringBoard main thread in a synchronous XPC reply wait (MCProfileConnection waitForMigration... <- BYSetupAssistantNeedsToRun <- SBSetupManager init); ManagedConfiguration never replies. v65 answers MCProfileConnection locally in SpringBoard (HackiOS swizzle pattern reused; UniXNU has no such handling) — **on device 2026-12-21 the Apple logo cleared, the lock screen was passed and a spinner spins on a black screen (owner photo + report).** Frame commit works. The v65 log then proved the spinner was a SpringBoard crash loop (swap 6949, surfaces 6844, vsyncDelivered 17180, 14 windows; `flashlight_check`'s `[[AVFlashlight alloc] init]` threw NSGenericException with no `/dev/hakios-torch`). v66 (gate66 AVFlashlight swizzle + `sb_flashlight=0`) REGRESSED on device: blinking Apple logo, swap 50, 16 signal-10 crashes in the first CoverSheet date-label font — gate66 was not needed, `sb_flashlight=0` alone stopped the flashlight exception. v67 (gate66 removed, only `sb_flashlight=0`) still blinked: SpringBoard restarted 55 times, swap 167, main queue/runloop 0 ticks; first crash symbolicated to `+[SBTestRecipeRegistrar registerAllTestRecipes]`, later lives died silently at ~1 s. v68 (gate68: test-recipe/kill-restart/font paths refused, signal/atexit/stack diagnostics) and v69 (gate69: 100 ms sampler, fatal-signal handlers, terminate paths refused) still blinked (49 and 58 restarts, swap 149/176); v69 proved each later life dies silently at ~1.0 s with no crash/SIGKILL/atexit/signal log — a clean `_exit()`-type death that already existed in v65, and our sampler/mask defects slowed launch. v70 interposed `_exit`/`exit` in SpringBoard (log + refuse) — **on device the lock screen was steady (photo Sun 20 Dec 10:37, "Swipe up to open"), then the spinner returned: swap 6964, surfaces 6856, vsyncDelivered 17111, backboardd pid 37 stable, so frame commit and lock-screen presentation are proven.** But SpringBoard still exec'd 52 times with gate70 REFUSED 0 times: the first life died at 20 s on the AVFlashlight exception despite `sb_flashlight=0`, and later lives died silently at ~1.2 s on the ~5.2 s relaunch cycle with no crash/atexit/signal/SIGKILL log — most likely an external SIGTERM-like kill or syscall-level exit, sender unknown. v71 (gate71 bundle) and v72 (v70 config restored + minimal gate72) both blinked on device (swap 149/155, lock screen never came); v73 (v70 image + reference `sb_delay=5`, bootargs 11 bytes longer) showed no logo at all — kernel panic, launchd could not map the dyld cache (errno 12); v74 (bootargs back to the proven 337 bytes) brought back lock screen -> spinner repeats (swap 7971, touch dead, unlock answer 0, the 4 lock-screen lives all dying at 20 s on the AVFlashlight exception despite `sb_flashlight=0`). v75 (AVFlashlight `-init` no-throw swizzle) stuck at the logo (swap 2). Comparing every version then proved the pattern: every AVFlashlight-swizzle version regressed (v66 swap 50, v71 149, v72 155, v75 2) while swizzle-free versions reached the lock screen (v70 6964, v74 7971), and symbolication proved the 20 s exception comes from `SBUIFlashlightController`'s own async `[[AVFlashlight alloc] init]`, triggered by `flashlight_check`'s `sharedInstance` call. v76 therefore kept the v70 config with no swizzle and a single-instruction no-op of `flashlight_check`; its first run blinked (swap 146), and analysis proved that ret innocent (the patched code never ran — main queue never serviced) and the blink a per-boot state: lock boots pass `registerAllTestRecipes` in nearly every SpringBoard life, blink boots die between the CoverSheet date label and registerAll in every life. The v76 **full** package (same config, complete folder incl. system chunks, hash-verified) then gave a **steady lock screen on device: no spinner, clock updating, "Swipe up to open" glowing, flashlight exception 0, SpringBoard 1 life — but touch/swipe dead** (owner photo + report + log). Touch bring-up followed: v77 added a Synaptics S3910 TCM SPI driver in the kernel (board had no touch feature, kernel had no driver) — logo then black screen, controller silent (supply FAIL, pins at GPIO function 0); v78 deferred bring-up 45 s, set GENI pin function 1 + bitbang fallback and supply enumeration — logo blink, proven not touch-caused (first lives died before bring-up started), controller still silent; elimination then proved blink-boot SpringBoard exits itself via the clean exit syscall (no external kill/crash/SIGKILL log anywhere), so v79 refuses/parks the SpringBoard exit syscall in the kernel and dumps every regulator rail name — **on device the lock screen was steady again (SpringBoard 1 life, gate79 never fired, so the park is still unproven on a blink boot), touch still dead**, and the rail dump proved the 1.8 V rail is named `L4B_E0`, not `ldob4`. v80 votes the proven `L4B_E0` rail — **on device (owner report + photo) the lock screen is steady, no spinner, but touch/swipe still does not work and nothing appears after the lock screen. Home Screen has not been reached and touch is not proven** (AVDD switching is still unproven; the v80 device log was pending when this was written).
 > On real hardware, UEFI runs, DXE drivers dispatch, the HackiOS
@@ -79,7 +79,7 @@ flashing, no wipe, Android stays untouched.
 > finished iOS installer. Do not expect a Home Screen yet.
 
 ![Status](https://img.shields.io/badge/status-experimental-orange)
-![iOS boot](https://img.shields.io/badge/iOS%20boot-steady%20lock%20screen%20v80-orange)
+![iOS boot](https://img.shields.io/badge/iOS%20boot-touch%20working%2C%20coords%20fix%20v89-orange)
 ![RAM only](https://img.shields.io/badge/RAM--only-no%20flash-blue)
 ![Device](https://img.shields.io/badge/device-OnePlus%2015%20PLK110-green)
 
@@ -178,7 +178,7 @@ in [`STATUS.md`](STATUS.md); summary in
 ## What is still missing
 
 - ❌ Home Screen UI and touch input: **not proven.** The lock
-  screen is steady (v76-full/v79/v80, no spinner, clock
+  screen is steady (v76-full/v79/v80/v87/v88, no spinner, clock
   updating), but touch/swipe does not work, unlock has not
   succeeded and no Home Screen has been shown. The Synaptics
   S3910 controller has not answered yet (supply/pin/AVDD
@@ -245,7 +245,7 @@ a tester, the flow is:
 
 1. Extract the package zip into a **fresh folder** — never mix files
    from an older folder (old scripts/bootargs invalidate runs).
-   Exception: a small hash-verified patch (current: v80) is applied
+   Exception: a small hash-verified patch (current: v89) is applied
    into the v76-full folder exactly as its
    instructions say; the apply step hash-verifies every existing
    file and refuses on any mismatch.
@@ -281,7 +281,7 @@ build or lawfully obtain every binary yourself, from your own device
 or from the upstream projects. Nothing below is a download link for
 proprietary files.
 
-**Current state (v80):** iOS 27.2 boots RAM-only to a **steady lock
+**Current state (v89, device result pending; v88 proven):** iOS 27.2 boots RAM-only to a **steady lock
 screen** (clock updating, "Swipe up to open" glowing, no spinner,
 flashlight exception gone). **Touch/swipe does not work yet and the
 Home Screen has not been reached.** Expect that result, not a usable
@@ -308,7 +308,7 @@ cd infiniti-darwin
 ```
 
 You now have: `README.md`, `STATUS.md` (evidence log),
-`CHANGELOG.md`, `REFS.md`, `probe-v80/` (launcher script +
+`CHANGELOG.md`, `REFS.md`, `probe-v89/` (launcher script +
 bootargs), `uefi/KingMarkDxe/` (our DXE checkpoint/loader-launch
 source), `infiniti-ramboot-probe/board/` (board DTS),
 `windows-extract/` (firmware extract scripts for your own device).
@@ -323,8 +323,8 @@ mismatch, so after assembling the folder you must regenerate
 
 | File in folder | What it is | How you get it |
 |---|---|---|
-| `1-probe.cmd`, `probe.ps1` | Launcher | Copy from `probe-v80/` in this repo |
-| `bootargs.txt` | Kernel command line (Step 4) | Copy from `probe-v80/`, keep it byte-identical |
+| `1-probe.cmd`, `probe.ps1` | Launcher | Copy from `probe-v89/` in this repo |
+| `bootargs.txt` | Kernel command line (Step 4) | Copy from `probe-v89/`, keep it byte-identical |
 | `board/board.dts`, `board/soc.dtsi`, `board/README.md` | Board config | Copy from `infiniti-ramboot-probe/board/` |
 | `probe-loader.img` | UEFI boot image (header v3) with the HackiOS loader embedded | Build it yourself (Step 2a) |
 | `loader.efi` | HackiOS loader built for the `infiniti` board | Build from HackiOS upstream with this repo's board files (Step 2b) |
@@ -389,7 +389,7 @@ screen. Do not ask for or redistribute these files.
 Final folder layout (one folder, nothing from older probes):
 
 ```text
-infiniti-ramboot-probe-v80/
+infiniti-ramboot-probe-v89/
   1-probe.cmd
   probe.ps1
   bootargs.txt
@@ -427,7 +427,7 @@ cpus=8 bootcpu=7 launchd_unsecure_cache=1 ca_vbl=1 metal=0 gpu=0 gl=0 caenv=CA_D
 
 Do not lengthen it casually: an 11-byte-longer bootargs (v73)
 panicked before the logo (dyld cache map failure), and the proven
-337-byte form is what v74/v76-full/v79/v80 ran. The launcher appends
+337-byte form is what v74/v76-full/v79/v80/v87/v88 ran. The launcher appends
 `epoch=<unix time + 30>` itself; do not add it by hand.
 
 ### Step 5 — Run the probe (RAM-only)
@@ -537,7 +537,7 @@ CHANGELOG.md         Probe-by-probe summary
 CONTRIBUTING.md      Contribution + evidence rules
 REFS.md              Hardware / reference notes
 .github/             Issue & PR templates, CI checks
-probe-v80/           Current probe launcher script + bootargs
+probe-v89/           Current probe launcher script + bootargs
                      (scripts only; older probe folders are removed
                      at every update — history is in STATUS/CHANGELOG)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source
@@ -610,7 +610,7 @@ git merge upstream/main   # or: git rebase upstream/main
 | Stuck Apple logo (v42–v64) | Userspace/SpringBoard ran but no frame was presented; send logs + photo, force-restart with Power |
 | Blinking Apple logo (v66–v69) | SpringBoard restart loop clearing/recreating surfaces; send logs + video, force-restart with Power |
 | Steady lock screen, then spinner (v70) | Frame commit + lock-screen presentation proven; SpringBoard still restarting, Home Screen/touch not proven — let log capture finish, send logs + photo |
-| Steady lock screen, no spinner, touch dead (v76-full/v79/v80) | Flashlight exception cured; Synaptics touch bring-up still in progress, Home Screen not reached — wait ~1 minute, try swipe/touch, let log capture finish, send logs + photo |
+| Steady lock screen, no spinner, touch dead (v76-full/v79/v80/v87/v88) | Flashlight exception cured; Synaptics touch bring-up still in progress, Home Screen not reached — wait ~1 minute, try swipe/touch, let log capture finish, send logs + photo |
 
 ## What is NOT in this repository
 
@@ -643,7 +643,7 @@ redistribute private packages or proprietary files.
 
 ## Repository description & topics (for GitHub settings)
 
-- Description: `Experimental RAM-only iOS boot port for OnePlus 15 (PLK110, SM8850/canoe) via UEFI + HackiOS loader — no flash, no wipe. Steady lock screen (v80, no spinner, flashlight exception gone); touch does not work yet, Home Screen not reached.`
+- Description: `Experimental RAM-only iOS boot port for OnePlus 15 (PLK110, SM8850/canoe) via UEFI + HackiOS loader — no flash, no wipe. Steady lock screen, touch input working with scrambled coordinates (v88); v89 coordinate fix pending device result, Home Screen not reached.`
 - Topics: `oneplus-15`, `ios`, `ram-boot`, `uefi`, `hackios`,
   `xnu`, `snapdragon`, `sm8850`, `canoe`, `infiniti`, `fastboot`,
   `experimental`

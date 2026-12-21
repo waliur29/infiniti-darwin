@@ -2866,3 +2866,476 @@ flashed, wiped or repartitioned.
   screen, spinner and flashlight exception gone; touch/Home
   Screen explicitly not proven). Only code/docs published;
   private packages/binaries/logs/firmware stay private.
+
+## Probe v80 log + v81 AVDD switch patch (2026-12-21)
+- v80 device log (owner log, via parent task): lock screen steady,
+  capture 20/20, SpringBoard 1 life, swap 17,910, registerAll
+  answered, unlock answer 0. Touch controller still silent (irq
+  high, messages 0) although the L4B_E0 supply vote is proven
+  (1800 mV) and clocks/engine/SPI are OK; GENI and bitbang both
+  no answer. AVDD (pmh0110 gpio9) was never switched - log said
+  "not switched". gate79 fired once, refused an exit, and
+  SpringBoard survived. Home Screen/touch still not proven.
+- DTB wiring proven from the extracted fdt.dtb: synaptics_tcm
+  enable2v8_gpio / synaptics_tcm_hbp synaptics,avdd-gpio =
+  <pmh0110 pinctrl@8800, 9, 1>; pmh0110@3 = SPMI slave 3 (bus 0),
+  so gpio9 peripheral 0x88 + (9 - 1) = 0x90, PPID 0x390. Pinctrl
+  state ts_gpio_avdd_on (in the touch node's pinctrl-0): normal,
+  drive-strength 2, input-disable, output-enable, output-high,
+  power-source 1. Arbiter v8: core 0xc400000, chnls 0xc900000,
+  obsrvr 0xc4c0000, chnl_map 0xc403000; bus-0 spmi@c426000 cnfg
+  0xc426000, intr 0xc8c0000, chnl_owner 0xc42a000.
+- v81 (small hash-verified patch into the v76-full folder at v80,
+  kernel + probe.ps1 banner only, bootargs 337 bytes unchanged
+  sb_flashlight=0 sb_delay=5, RAM-only, no auto reboot,
+  flash/wipe none): synaptics.c avdd_on() switches pmh0110 gpio9
+  on over SPMI before the L4B_E0 vote (ftm5.c register bytes:
+  VIN 0x41=1, pull 0x42=5, dig-out 0x45=2, out-src 0x44=0x80,
+  mode 0x40=1, en 0x46=0x80), only after owner == this system
+  and subtype 0x10..0x13 checks, every write read back, gate avdd
+  lines log as-found/write/readback/rt-sts; already-on is logged
+  and left alone. board_table.h infiniti spmi now names the v8
+  channel_map (0xc403000) and chnl_owner table (0xc42a000) so
+  board/spmi.h can map the arbiter. probe.ps1 banner/log updated
+  to v81 (was v78). Kernel rebuilt exit 0 (llvm-23 via xnu-clang,
+  19611984 bytes, sha256
+  02e0b0e99de2d74476bc483149cf677c8afdd26638eddb38aff66bf8f210828d;
+  strings prove 13 gate avdd lines, "not switched" gone).
+  Package infiniti-ramboot-probe-v81-patch-PRIVATE.zip
+  (7408208 bytes, sha256
+  69574ebbff13db60e32349ffc778ffa76edbb2312d39d178918c73c18d9aa640);
+  apply script hash-verifies every pre-existing file including
+  the 9 system chunks and bootargs, replaces only
+  kernel/probe.ps1/SHA256SUMS.txt, refuses on any mismatch;
+  SHA256SUMS 19 entries verified (board.dts against the v77
+  patch copy, the rest against the local folder/patch), zip
+  integrity verified after extraction.
+- Screen expectation: lock screen may stay steady; if AVDD was
+  the blocker, touch/swipe may work after ~45 s and Home Screen
+  may appear; touch still dead (AVDD already on, or another
+  blocker) or logo blink also possible - not guaranteed.
+  Proof: gate avdd OK line, identify answer, irq/messages,
+  finger DOWN, unlock answer, swap, SpringBoard pid.
+  Device result pending; no flash/wipe.
+- GitHub: not updated - not a proven big change yet.
+
+## Probe v81 result + v82 avdd strcmp NULL-check patch (2026-12-21)
+- v81 on device (owner log, via parent task): lock screen steady
+  (swap fb-state #2 507, registerAll answered, unlock answer 0),
+  synaptics gate start/defer 45 s, then right after the gate avdd
+  arbiter line (version 0x80000001, channel 522, owner 0) a kernel
+  panic: data abort pc=0xfffffff00755a9e0 (_strcmp+0x10,
+  ldrb [x0], x0=0), lr=0xfffffff00760bd10 (_avdd_read+0xf0).
+  The coloured bar on screen is a frozen-frame artifact of the
+  panic, not a proven separate display bug. Home Screen/touch
+  still not proven.
+- Cause proven in source: synaptics.c avdd_read/avdd_write retry
+  loops ran `strcmp(problem, SPMI_SAYS_DROPPED)==0` with no NULL
+  check; a successful SPMI read/write returns NULL, so the next
+  loop check strcmp()ed NULL and panicked. The first SPMI read
+  had therefore succeeded; the AVDD switch/read-back was never
+  reached and the touch controller's answer is still unproven.
+- v82 (small hash-verified patch into the v76-full folder at v81,
+  kernel + probe.ps1 banner v82 only, bootargs 337 bytes
+  unchanged sb_flashlight=0 sb_delay=5, RAM-only, no auto
+  reboot, flash/wipe none): both retry loops now check
+  `problem != NULL && strcmp(...)==0` (camera.c/torch.c pattern).
+  Same defect class audited across bsd/dev/board: camera.c,
+  torch.c, ddr.c, goodix.c already NULL-guard their problem
+  strcmp, sm7150_rpmh.c guards !res; synaptics.c held the only
+  two unguarded sites. Kernel rebuilt exit 0 (llvm-23 via
+  xnu-clang, make build, synaptics.o recompiled, Mach-O arm64,
+  19611984 bytes, sha256
+  6c6d69e7933488a769717bdbc1b6f004fc327eb61a6d0f4efd165d6d1735e3f9;
+  strings prove 13 gate avdd lines; disassembly of _avdd_read
+  proves cbnz NULL check before the retry strcmp). Package
+  infiniti-ramboot-probe-v82-patch-PRIVATE.zip (7408460 bytes,
+  sha256
+  0b0279220fdf4cf586ce256964dbdef68d753bb28871faf66fcdd6a43a24a582);
+  apply script hash-verifies every pre-existing file including
+  the 9 system chunks and bootargs (337 bytes), replaceable
+  hashes now include the v81 kernel/probe.ps1/SHA256SUMS, replaces
+  only kernel/probe.ps1/SHA256SUMS.txt, refuses on any mismatch;
+  SHA256SUMS 19 entries verified (board.dts against the v77
+  patch copy, the rest against the local folder/patch), zip
+  integrity + extraction hashes verified.
+- Screen expectation: lock screen may stay steady past the 45 s
+  defer without this panic; if AVDD then switches and was the
+  blocker, touch/swipe may work and Home Screen may appear;
+  touch still dead (AVDD already on, write refused, or another
+  blocker) or logo blink also possible - not guaranteed. Proof:
+  gate avdd as-found/write/read-back/OK lines, identify answer,
+  irq/messages, finger DOWN, unlock answer, swap, SpringBoard
+  pid. Device result pending; no flash/wipe.
+- GitHub: not updated - not a proven big change yet.
+
+## Probe v82 result + v83 AVDD subtype-range patch (2026-12-21)
+- v82 on device (owner log, via parent task): lock screen steady,
+  touch dead (messages 0, irq high, GENI/bitbang no answer).
+  Supply L4B_E0 vote OK (1800 mV), but the AVDD check stopped:
+  `gate avdd FAIL: subtype 0x15 is not an LV/MV GPIO
+  (0x10..0x13); AVDD not switched`. Home Screen/touch still not
+  proven.
+- Cause: our subtype range was too narrow. Linux
+  pinctrl-spmi-gpio: 0x14 = LV_VIN2_CLK, 0x15 = MV_VIN3_CLK,
+  same LV/MV register layout, so subtype 0x15 on pmh0110 gpio9
+  is a valid LV/MV GPIO and the AVDD switch was never attempted.
+- v83 (small hash-verified patch into the v76-full folder at v82,
+  kernel + probe.ps1 banner v83 only, bootargs 337 bytes
+  unchanged sb_flashlight=0 sb_delay=5, RAM-only, no auto
+  reboot, flash/wipe none): synaptics.c subtype check
+  0x10..0x13 -> 0x10..0x15, comment/message name
+  0x15 = MV_VIN3_CLK; AVDD switch path unchanged (owner check,
+  every write read back, gate avdd log). read_message() now
+  always logs unframed raw bytes (log_raw cap 10), so a silent
+  wire is distinguishable from an unrecognised framing.
+  bt_uart.c/cs35l41.c untouched. Kernel rebuilt exit 0
+  (llvm-23 via xnu-clang, make build, synaptics.o recompiled,
+  Mach-O arm64, 19611984 bytes, sha256
+  8e32631aeed5d3a25189a26895aafeb61b1a9fb2feb63d14b0a37698292f35b1;
+  strings prove the 0x10..0x15/MV_VIN3_CLK gate avdd line and
+  the old 0x10..0x13 line is gone; disassembly of synaptics.o
+  proves the range check, sub w8,w22,#0x16 / cmn w8,#0x6 / b.hs
+  past the FAIL, and read_message's unframed log_raw path capped
+  by cmp w9,#0x9 / b.hi). Package
+  infiniti-ramboot-probe-v83-patch-PRIVATE.zip (7408525 bytes,
+  sha256
+  155ce2435a177baf7bcaa54fb97c76b2f05811a66ad4198ece2fc84a04bb7de0);
+  apply script hash-verifies every pre-existing file including
+  the 9 system chunks and bootargs (337 bytes), replaceable
+  hashes now include the v82 kernel/probe.ps1/SHA256SUMS,
+  replaces only kernel/probe.ps1/SHA256SUMS.txt, refuses on any
+  mismatch, prints "Patch applied OK: folder is now v83";
+  SHA256SUMS 19 entries (only kernel/probe.ps1 lines changed
+  from v82, bootargs hash unchanged).
+- Screen expectation: lock screen may stay steady; if AVDD now
+  switches and was the blocker, touch/swipe may work after the
+  ~45 s defer and Home Screen may appear; touch still dead
+  (another blocker) or logo blink also possible - not
+  guaranteed. Proof: gate avdd as-found/write/read-back/OK
+  lines, unframed raw lines, identify answer, irq/messages,
+  finger DOWN, unlock answer, swap, SpringBoard pid. Device
+  result pending; no flash/wipe.
+- GitHub: not updated - not a proven big change yet.
+
+## Probe v83 result + v84 consolidated touch-gate patch (2026-12-21)
+- v83 on device (owner logs): lock screen steady, capture 20/20,
+  swap fb-state#20 13562, registerAll answered, unlock answer 0,
+  no panic, gate79 not fired. AVDD proven switched: as-found
+  subtype 0x15, 6 writes read back, "gate avdd OK pmh0110 gpio9
+  switched output high rt-sts 0". Supply L4B_E0 1800 mV OK;
+  clocks (vote 0x7c00000, source 19200000 Hz), engine (fw 0x102,
+  ready) and GENI SPI (pin function 1) all OK in the log. Yet
+  identify FAIL on GENI and bitbang, commands 0x14/0x20/0x05 no
+  answer in 1 s, irq gpio158 high throughout, messages 0, polls
+  105, unframed raw[256] all 0x00 (10 capped). Pins as found:
+  SPI cfg 0x801 each, int/reset 0x1; reset pulsed low 10 ms.
+  Home Screen/touch still not proven. Buttons: no buttons: lines
+  in the log (buttons driver needs buttons=1, bootargs unchanged).
+- DTB re-check: enabled path is /soc/synaptics@0 (synaptics-tcm)
+  on hbp_spi@0 (oplus,hbp_spi_bus, okay, 19 MHz, bus,spi-mode 0,
+  rx/tx-dummy 0, spi-cs-setup 50); power,vddi = pmh0101_l4
+  1800 mV only, AVDD = pmh0110 gpio9 (ts_avdd_on: normal,
+  drive 2, input-disable, output-enable, output-high,
+  power-source 1). No other touch supply/enable GPIO in the DTB.
+  SPI pinctrl qup4_se0_l0..l3 drive 4 bias-disable; irq drive 8
+  bias-pull-up input-enable; reset drive 8 bias-disable
+  output-high (active) / output-low (idle). Reference
+  syna_tcm2_platform_spi.c: reads clock out 0xff dummy bytes
+  (v77-v83 sent 0x00), reset defaults 20/200 ms.
+- v84 (small hash-verified patch into the v76-full folder at v83,
+  kernel + probe.ps1 banner v84 only, bootargs 337 bytes unchanged
+  sb_flashlight=0 sb_delay=5, RAM-only, no auto reboot,
+  flash/wipe none): every remaining plausible gate in one run -
+  0xff read dummy; SPI pins keep as-found cfg bit 11 (firmware
+  left 0x801, gpio_configure cleared bit 11 since v77; input-
+  enable candidate on this TLMM, unproven) with cfg read-back
+  logged; reset bias-disable per DT; MISO/IRQ pull probe (does
+  the controller drive the lines or follow our pull?); identify
+  also as command 0x02 and after long reset 20/200 ms; if still
+  silent, AVDD VIN back to as-found 2 (DT power-source is 1) for
+  one identify retry, restored to 1 if it also fails - no guessed
+  voltage, only the firmware's own value; GENI register dump,
+  miso-during-write bytes, irq-low tick count, buttons marker.
+  Kernel rebuilt exit 0 (xnu-clang via env.sh xnumake,
+  synaptics.o recompiled, Mach-O arm64, 19612304 bytes, sha256
+  ef418973ee1cce3039398fad41a979f586a0a9871e1e8d4d6875edf90c8d1ed5;
+  strings prove gate probe/buttons/as-found-VIN lines;
+  disassembly of synaptics.o proves the 0xff dummy fill and cfg
+  values 0x844 (GENI) / 0x801 (probe pull-down) with bit 11).
+  Package infiniti-ramboot-probe-v84-patch-PRIVATE.zip (7410247
+  bytes, sha256
+  89c1e5b6be457c94dad5fb37258e10aa259483dca29c8c4372848954d4c623c5);
+  apply script hash-verifies every pre-existing file including
+  the 9 system chunks and bootargs (337 bytes), replaceable
+  hashes include v83 kernel/probe.ps1/SHA256SUMS, replaces only
+  kernel/probe.ps1/SHA256SUMS.txt, refuses on any mismatch,
+  prints "Patch applied OK: folder is now v84"; SHA256SUMS 19
+  entries verified against the local folder (board.dts against
+  the v77 patch copy), zip integrity + in-zip hashes verified.
+- Screen expectation: lock screen may stay steady; if one of
+  these gates was the blocker, touch/swipe may work after the
+  ~45 s defer and Home Screen may appear; touch still dead (the
+  gate probe line then proves whether the controller drives
+  MISO/IRQ at all) or logo blink also possible - not guaranteed.
+  Proof: pins geni/bitbang cfg, gate probe, gate identify
+  OK/FAIL, unframed raw, irq/messages, finger DOWN, unlock,
+  swap, SpringBoard pid. Device result pending; no flash/wipe.
+- GitHub: not updated - not a proven big change yet.
+
+## Probe v84 result + v85 output-enable patch (2026-12-21)
+- v84 on device: lock screen, spinner a few times, then lock
+  screen steady; touch/button dead. SpringBoard crashed signal
+  10 in first 4 lives (spinner), 5th life steady, swap 12670.
+  Touch identify FAIL GENI+bitbang, irq high, messages 0.
+- Cause: our bug - bitbang CLK/MOSI output=false (cfg 0x800),
+  gpio_set only writes level, so clock/data never reached the
+  controller. GENI MOSI/CLK/CS also lacked output enable.
+- v85 (small patch into v76-full at v84, kernel+banner v85,
+  bootargs 337 bytes, RAM-only, no auto reboot): CLK/MOSI/CS
+  output enable cfg 0xa00, MISO input; GENI cfg 0xa44/0x844;
+  gate v85 marker. Kernel 19612304 bytes sha256
+  4a5705d7a6e725d28a5f537d70d82c9a0352be9021c5b8996c24590df17fe9e9.
+  Package infiniti-ramboot-probe-v85-patch-PRIVATE.zip
+  (7408928 bytes, sha256
+  a6d16642540b676375314ac8165f83608abfe7be502660a4dfe729f528383231),
+  hash-verified apply, zip integrity verified.
+- Screen expectation: lock screen may stay, spinner may recur;
+  touch/swipe may work after ~45s, Home Screen may appear,
+  not guaranteed. GitHub not updated (not big change yet).
+
+## Probe v85 result + v86 gate86 crash-diagnostic patch (2026-12-21)
+- v85 on device: coloured bar, lock screen did not come,
+  swapsShown 0, SpringBoard 16 lives dying signal 10 in libobjc
+  realizeClassWithoutSwift, FAR inside the dyld cache but its
+  page not mapped; per-boot race, v85 output-enable not the
+  cause. Touch still dead, identify FAIL. Home Screen not reached.
+- v86 (small hash-verified patch into v76-full folder at v85,
+  kernel + probe.ps1 banner v86 only, bootargs 337 bytes
+  unchanged, RAM-only, no auto reboot, flash/wipe none):
+  diagnostic only, no timing/lock change, v85 touch output
+  enable kept. hk_crash_report (osfmk/arm64/loader_return.c)
+  now logs gate86 for SpringBoard crashes: dfsc/wnr from ESR
+  plus copyin 8-byte read of FAR and PC pages (err/val) on the
+  dying thread, same copyin path as the existing frame chain -
+  success means mapped (faulted in if needed), EFAULT means no
+  readable mapping at crash time. Kernel rebuilt exit 0
+  (env.sh xnumake replica, loader_return.o recompiled, Mach-O
+  arm64, 19612304 bytes, sha256
+  4eefa995d9ca5a1e4139cd6175a96bc110baae8f23547496c439a8d974c7f809;
+  strings prove gate86 + gate v85 lines; disassembly of
+  _hk_crash_report proves strncmp 16, far&~7 mask, copyin 8).
+  Package infiniti-ramboot-probe-v86-patch-PRIVATE.zip
+  (7410500 bytes, sha256
+  b1068866492e773101b7c5d62e5072dc2e82706830a285d59e38aead423067e6);
+  apply script (copied from v85, stale v83->v84 log line fixed)
+  hash-verifies every pre-existing file including the 9 system
+  chunks and bootargs, replaceable hashes include v85
+  kernel/probe.ps1/SHA256SUMS, replaces only
+  kernel/probe.ps1/SHA256SUMS.txt, refuses on any mismatch,
+  prints "Patch applied OK: folder is now v86"; SHA256SUMS 19
+  entries, zip integrity + extraction hashes verified.
+- Screen expectation: diagnostic only, screen most likely same
+  as v85 (coloured bar/logo, swapsShown 0); per-boot race may
+  still give a steady lock screen, Home Screen not expected
+  from this patch - not guaranteed. Proof: gate86 line
+  (farRead/pcRead err+val, dfsc/wnr), swapsShown, SpringBoard
+  lives, identify. Device result pending; no flash/wipe.
+- GitHub: not updated - not a proven big change.
+
+## Probe v86 result + v87 eGPIO-enable + gate87 patch (2026-12-21)
+- v86 on device (owner log log-22b2cef5.txt, capture 9/20): coloured
+  bar, swapsShown 0, system-wide signal 10 crash 170 in 15 processes,
+  gate86 farRead err14, pcRead ok. Not memory pressure (2.44 GB free).
+  SIGBUS means the vm_map entry exists but vm_fault failed -
+  PROTECTION_FAILURE or MEMORY_ERROR, which one unknown. Touch
+  identify still FAIL. Home Screen/touch not proven.
+- Touch cause proven: TLMM eGPIO enable bit12 was never set. SPI pins
+  as-found 0x801 (bit11 egpio_present=1, bit12 enable=0, remote-owned),
+  GENI cfg 0xa44/0x844, bitbang 0xa00/0x800 - bit12 always 0, so
+  CLK/MOSI/CS/MISO never reached the pad. Linux pinctrl-kaanapali:
+  egpio_enable=12, egpio_present=11, oe_bit=9.
+- v87 (small hash-verified patch into the v76-full folder at v86,
+  kernel + probe.ps1 banner v87 only, bootargs 337 bytes unchanged,
+  RAM-only, no auto reboot, flash/wipe none): synaptics-local
+  pin_configure_egpio reads cfg, sets bit12 when bit11 present (bit13
+  clear), logs cfg before/after (gate v87); tlmm.h generic unchanged.
+  Attempts in one run: (a) GENI+eGPIO+OE=1 cfg miso 0x1844
+  mosi/clk/cs 0x1a44; (b) bitbang+eGPIO+OE=1 drive 4 mA, CS
+  setup/hold 60 us, cfg miso 0x1800 rest 0x1a40; (c) GENI+eGPIO+OE=0
+  cfg 0x1844 all pins. Power order per reference: VDDI vote first,
+  then AVDD, 200 ms settle, reset held low. Identify: pending drain,
+  IDENTIFY 0x02, on status RUN_APPLICATION 0x14, IDENTIFY again; a
+  status no longer ends the wait for the identify message. Crash
+  diagnostic only: sleh.c handle_user_abort logs gate87 for the first
+  20 vm_fault failures (result, fault_addr, fault_type, pid/comm, pc);
+  vm_shared_region_pager.c data_request failure logs gate87
+  retval+offset+length (first 20). No timing/lock/mapping change.
+  Kernel rebuilt exit 0 (env.sh xnumake replica, synaptics.o/sleh.o/
+  vm_shared_region_pager.o recompiled, Mach-O arm64, 19612456 bytes,
+  sha256
+  92b82be2b309b93cd102685dd6fb76d7ae5cb382565a972f7b22e6ef48c673a4;
+  strings prove gate v87 attempt a/b/c + gate87 vm_fault/pager lines,
+  gate v85 line gone; disassembly of synaptics.o proves _geni_pins
+  mov #0x1844 / tst #0x800 / orr #0x1800 (mosi/clk/cs 0x1a44 OE=1,
+  0x1844 OE=0), _bitbang_init mov #0x1a40 and miso and #0x1800,
+  _bitbang_transfer CS sleep 60 us twice). Package
+  infiniti-ramboot-probe-v87-patch-PRIVATE.zip (7410721 bytes, sha256
+  71cdc2cca7e609ab20cd66e563b3c2f3029e59a82c3a307f44c897fbcd319599);
+  apply script hash-verifies every pre-existing file including the
+  9 system chunks and bootargs (337 bytes), replaceable hashes now
+  include the v86 kernel/probe.ps1/SHA256SUMS, replaces only
+  kernel/probe.ps1/SHA256SUMS.txt, refuses on any mismatch, prints
+  "Patch applied OK: folder is now v87"; SHA256SUMS 19 entries
+  verified (only kernel/probe.ps1 lines changed from v86; board.dts
+  against the v77 patch copy, the rest against the local v76-full
+  folder, bootargs 337 bytes), zip integrity + extraction hashes
+  verified.
+- Screen expectation: if eGPIO enable was the touch gate, lock
+  screen may come and touch/swipe may work after the ~45 s defer,
+  Home Screen may appear if SpringBoard stays up; coloured bar/logo
+  blink may also recur (crash race not fixed, diagnostic only) - not
+  guaranteed. Proof: gate v87 cfg before/after + attempt a/b/c lines,
+  gate identify OK/FAIL, irq/messages, finger DOWN, unlock, swap,
+  gate87 vm_fault result/pager retval. Device result pending; no
+  flash/wipe.
+- GitHub: not updated - not a proven big change yet.
+
+## Probe v87 result + v88 identify-gate patch (2026-12-21)
+- v87 on device (owner logs log-52d59f15.txt +
+  probe-log-9cd03cb6.txt, capture 20/20): lock screen steady,
+  spinner none, time changing, swapsShown 13570 (fb-state #20),
+  signal 10 crash 0. Touch/button dead; touch reports 0,
+  posted 0, irq low stuck, messages 456.
+- Touch cause proven - our bug, not the controller: on attempt
+  (a) GENI+egpio+oe1 the controller answered. Drain pending
+  code 0x10, 28 bytes, raw a5 10 1c 00 01 01 53 33 39 31 30
+  56 41 30 41 30 = "S3910VA0A0"; IDENTIFY 0x2 answered code
+  0x1, 28 payload bytes, same S3910 payload; then code 0x11,
+  43 payload bytes repeatedly (a5 11 2b 00 00...), 417 of them
+  plus 20 of 31 bytes. Identify only accepted code 0x10 from
+  command_wait ("status 0x1, still waiting for identify"), so
+  success was called FAIL: bitbang/oe0/long-reset/VIN attempts
+  ran, pins were left in bitbang cfg, app-info 0x20 and enable
+  0x5 went out on the dead transport (miso 00, no answer), and
+  polling was GENI over bitbang pins. Home Screen/touch still
+  not proven; lock-screen baseline is the v87 state to keep.
+- v88 (small hash-verified patch into the v76-full folder at
+  v87, kernel + probe.ps1 banner v88 only, bootargs 337 bytes
+  unchanged, RAM-only, no auto reboot, flash/wipe none; no
+  timing/config/defer/power change): code 0x01 with a >=24-byte
+  identify payload and a drained 0x10/0x01 both count as
+  identify OK and stop every further attempt/reset/VIN change;
+  app-info 0x20, enable 0x5 and polling stay on the same
+  transport and pin mux that identified (fail path restores
+  GENI egpio oe1 pins/transport instead of GENI polling over
+  bitbang pins). Code 0x11 reports met while waiting for a
+  command answer are decoded, not discarded. The 43-byte
+  report matched neither existing layout (custom 50, default
+  1+11n), so it is decoded with validated candidate layouts
+  strictest first - (1) 1 header + 7x6 (class/id,x16,y16,z),
+  (2) 8 header + 7x5 custom, (3) 3 header + 10x4 (class/id,
+  12-bit x/y); a non-zero frame a candidate reads as empty is
+  rejected for that candidate, only an all-zero frame posts
+  UP as empty; DOWN/MOVE/UP post through post_contacts.
+  Full raw of the first and first non-zero touch reports and
+  of the app-info answer is logged (gate v88, capped) so the
+  true 43-byte layout is provable from the next log either
+  way. Kernel rebuilt exit 0 (env.sh xnumake replica,
+  synaptics.o recompiled, Mach-O arm64, 19628960 bytes,
+  sha256
+  5244100deddbcf075f1b06d0bf27025b538efd7cbdb7e9ba775ebdbd1dbedf3e;
+  strings prove 7 gate v88 lines; disassembly of synaptics.o
+  proves cmp #0x11/#0x10 in command_wait/drain and cmp #0x2b
+  (43) in handle_touch). Package
+  infiniti-ramboot-probe-v88-patch-PRIVATE.zip (7413386 bytes,
+  sha256
+  2faffa6a5c4b2fb4e2936582d04a5008b776bb623b5dfc898b5faa0578c38497);
+  apply script hash-verifies every pre-existing file including
+  the 9 system chunks and bootargs (337 bytes), replaceable
+  hashes now include the v87 kernel/probe.ps1/SHA256SUMS,
+  replaces only kernel/probe.ps1/SHA256SUMS.txt, refuses on
+  any mismatch, prints "Patch applied OK: folder is now v88";
+  SHA256SUMS 19 entries verified (only kernel/probe.ps1 lines
+  changed from v87; board.dts against the v77 patch copy, the
+  rest against the local v76-full folder/patch), zip
+  integrity + extraction hashes verified.
+- Screen expectation: lock screen may stay steady as v87;
+  after the ~45 s defer touch/swipe may work and Home Screen
+  may appear if the 43-byte layout candidate is right; touch
+  still dead (layout unproven - gate v88 raw then proves it)
+  or logo blink also possible - not guaranteed. Proof: gate
+  v88 drain/command identify OK, gate app-info/enable on GENI,
+  gate v88 touch layout/raw, finger DOWN, posted, unlock,
+  swap, SpringBoard pid. Device result pending; no flash/wipe.
+- GitHub: not updated - touch not proven yet, not a big change.
+
+## Probe v88 result (2026-12-21)
+- v88 on device (owner log log-7514833a.txt, capture 20/20):
+  lock screen steady, swapsShown 10642. Identify OK
+  S3910VA0A0, app-info max 12719x27719, enable OK, touch
+  reports 2428, undecodable 1560, posted 1056. Touch worked
+  but scrambled: candidate-layout decoding posted garbage
+  coordinates (e.g. 31015,21188 and 50299,53308, many fake
+  fingers at once), because the 43-byte report's real layout
+  is none of the v88 candidates (first non-zero raw:
+  payload[0..30] zero, then 10 06 19 c1 6b 09 80 00 00 02
+  00 84). Home Screen not reached.
+- Video evidence (owner video
+  da520c4a969626f06fdd190e6bb8964aa6e476266e8f06225a345de8a1e55b38.mp4):
+  swiping on the lock screen opens search/keyboard and
+  control center with scrambled coordinates - touch events
+  reach SpringBoard and open UI; only the coordinates are
+  garbage. Orientation inversion is not proven; the layout
+  is the problem.
+- Fix plan unchanged for v89: read the firmware
+  touch-report-config (GET 0x25), set the reference default
+  config (SET 0x26), verify by read-back, decode with one
+  generic config parser (firmware config as fallback), no
+  orientation change, no candidate-layout posting.
+- GitHub: not updated yet - parent handles the push.
+
+## Probe v89 touch report-config patch (2026-12-21)
+- v89 (small hash-verified patch into the v76-full folder at
+  v88, kernel + probe.ps1 banner v89 only, bootargs 337 bytes
+  unchanged, RAM-only, no auto reboot, flash/wipe none; no
+  timing/config/defer/power/orientation change): before
+  enabling touch, GET touch-report-config 0x25 (logged gate
+  v89), SET the reference default config 0x26
+  (FOREACH_ACTIVE_OBJECT, index 4, classification 4, x 16,
+  y 16, z 8, x-width 12, y-width 12, FOREACH_END, END),
+  read back GET 0x25 and verify byte for byte; the verified
+  default is the parser config, on any SET/verify failure
+  the firmware config from the first GET is the parser
+  config instead. One generic config parser decodes every
+  report (validated: id < 10, x/y within panel, no duplicate
+  id, classification 0 = lift); the v88 candidate-layout
+  posting is removed, and with no known config reports are
+  raw-logged only, nothing posted. Kernel rebuilt exit 0
+  (env.sh xnumake replica, synaptics.o recompiled, Mach-O
+  arm64, 19629224 bytes, sha256
+  aede82c9ae6e5bc2268398dd7014910255a0b5c000d7b3790805fe6ce379f45e;
+  strings prove 14 gate v89 lines - get/set/verify config,
+  parser fallback/unknown, first decoded finger; gate v88
+  identify lines kept). Package
+  infiniti-ramboot-probe-v89-patch-PRIVATE.zip (7414130
+  bytes, sha256
+  0bb6bcf68265c06ff272ddaa1e62070b996be485b0212505115d35bbb54838d6);
+  apply script hash-verifies every pre-existing file including
+  the 9 system chunks and bootargs (337 bytes), replaceable
+  hashes now include the v88 kernel/probe.ps1/SHA256SUMS,
+  replaces only kernel/probe.ps1/SHA256SUMS.txt, refuses on
+  any mismatch, prints "Patch applied OK: folder is now v89";
+  SHA256SUMS 19 entries verified (only kernel/probe.ps1 lines
+  changed from v88; board.dts against the v77 patch copy, the
+  rest against the local v76-full folder), zip integrity +
+  in-zip hashes verified.
+- Screen expectation: lock screen may stay steady as v88;
+  after the ~45 s defer touch/swipe may work with correct
+  coordinates and Home Screen may appear if config set/verify
+  works on device; touch still scrambled/dead (config path
+  unproven) or logo blink also possible - not guaranteed.
+  Proof: gate v89 get/set/verify config, parser config,
+  first decoded finger, finger DOWN, posted, unlock, swap,
+  SpringBoard pid. Device result pending; no flash/wipe.
+- GitHub: not updated - parent handles the push.

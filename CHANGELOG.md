@@ -1,5 +1,35 @@
 # Changelog
 
+## v89 — touch working, coordinate fix (2026-12-21)
+
+- v81-v86: AVDD switch proven (subtype 0x15 MV_VIN3_CLK),
+  supply/clocks/GENI all OK, yet the controller stayed
+  silent; v85/v86 coloured-bar runs proved a per-boot
+  SpringBoard dyld-cache crash race, not a touch regression.
+- v87: TLMM eGPIO enable bit12 was never set — SPI pins were
+  remote-owned, so CLK/MOSI/CS/MISO never reached the pad.
+  Setting bit12 made the controller answer (`S3910VA0A0`);
+  steady lock screen, no spinner, touch still dead because
+  our identify check rejected the code-0x01 answer and sent
+  app-info/enable on the dead bitbang transport (our bug).
+- v88: identify answer accepted, app-info/enable/polling on
+  the same GENI transport. **On device: steady lock screen
+  (swapsShown 10642, capture 20/20), touch reports 2428,
+  posted 1056 — touch input works and reaches SpringBoard
+  (video: swipes open search/keyboard and Control Center),
+  but coordinates were scrambled** because the 43-byte
+  report layout candidate was wrong (garbage coordinates,
+  many phantom fingers). Home Screen not reached.
+- v89 (small hash-verified patch into the v76-full folder,
+  kernel + banner only, bootargs 337 bytes unchanged,
+  RAM-only, no auto reboot): reads the firmware touch-report
+  config (GET 0x25), installs the reference default config
+  (SET 0x26: foreach active object, index/class 4 bits,
+  x/y 16 bits, z 8, widths 12/12), read-back verifies it,
+  and parses reports generically from the config (firmware
+  config as fallback); invalid frames are never posted.
+  Device result pending.
+
 ## v80 — steady lock screen, touch bring-up (2026-12-21)
 
 - v71/v72 on device: logo blink (swap 149/155), lock screen

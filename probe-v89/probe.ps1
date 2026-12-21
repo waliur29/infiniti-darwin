@@ -1,17 +1,30 @@
-# OnePlus 15 (infiniti) RAM boot probe v80 - PRIVATE. Nothing flashed/wiped.
-# Bug details (v75): logo stuck, swap 2, mqTicks 0, unlock 0, SB 16
-# lives. Every AVFlashlight swizzle version regressed (v66 swap 50,
-# v71 149, v72 155, v75 2); without swizzle lock screen proved
-# (v70 swap 6964, v74 swap 7971). Reverse cause: the swizzle bundle.
-# Fix details (v76): exact v70 hakios-small restored (gate65/68/69/70,
-# bootargs unchanged 337 bytes sb_flashlight=0 sb_delay=5), no
-# swizzle, no libhakios rebuild. Only libhakios-sb flashlight_check
-# made said-only by one instruction patch, so the proven 20 s
-# AVFlashlight NSGenericException alloc never happens.
-# Same kernel and 9 system chunks, RAM-only, no auto reboot,
-# flash/wipe none.
-# Screen: lock screen may return and stay past 20 s, Home Screen
-# may appear; spinner/respring may also continue - not guaranteed.
+﻿# OnePlus 15 (infiniti) RAM boot probe v89 - PRIVATE. Nothing flashed/wiped.
+# v89: touch report-config gate only; v88 lock-screen baseline unchanged.
+# Bug details (v88): lock screen steady, swapsShown 10642, capture 20/20;
+# identify OK S3910VA0A0, app-info max 12719x27719, enable OK, touch
+# reports 2428, posted 1056 - but coordinates garbage (e.g. 31015,21188
+# and 50299,53308, many fake fingers), undecodable 1560. Video: swipe
+# opens search/keyboard and control center with scrambled coordinates -
+# touch reaches SpringBoard, only the 43-byte report layout decoding
+# (v88 candidate layouts) was wrong; the real layout is none of them.
+# Fix details (v89, kernel + banner only): before enabling, GET touch
+# report config 0x25 (logged gate v89), SET reference default config
+# 0x26 (FOREACH_ACTIVE_OBJECT, index 4, classification 4, x 16, y 16,
+# z 8, x-width 12, y-width 12, FOREACH_END, END), read back GET 0x25
+# and verify byte for byte; verified default is the parser config, on
+# any SET/verify failure the firmware config from the first GET is the
+# parser config instead. One generic config parser decodes every
+# report (validated: id < 10, x/y within panel, no duplicate id,
+# classification 0 = lift); candidate-layout posting removed, unknown
+# config = raw log only, nothing posted. No orientation change. Same
+# defer/power/attempts/timing as v88.
+# Same board.dts/hakios-small/9 system chunks, bootargs unchanged
+# 337 bytes, RAM-only, no auto reboot, flash/wipe none.
+# Screen: lock screen may stay steady; after ~45 s touch/swipe may work
+# with correct coordinates and Home Screen may appear; touch still
+# scrambled/dead (config set/verify unproven on device) or logo blink
+# also possible - not guaranteed. Proof: gate v89 get/set/verify
+# config, first decoded finger, finger DOWN, posted, unlock, swap.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -31,8 +44,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v76 (RAM only, no flash, no wipe)"
-Log "v75: logo stuck, swap 2. v76: exact v70 config restored, no AVFlashlight swizzle, flashlight_check no-op, bootargs unchanged 337 bytes. Lock screen may return and stay past 20s, Home Screen may appear, not guaranteed. No auto reboot."
+Log "OnePlus 15 RAM boot probe v89 (RAM only, no flash, no wipe)"
+Log "v88: lock screen steady, swapsShown 10642, capture 20/20; identify OK S3910VA0A0, app-info max 12719x27719, enable OK, touch reports 2428 posted 1056 but coordinates garbage (candidate layout wrong), swipe opened search/keyboard + control center scrambled. v89: GET config 0x25, SET default config 0x26, read-back verify, generic config parser (firmware config fallback), candidate posting removed, unknown config raw-only. Same defer/power/timing/bootargs 337B as v88. Screen: lock screen may stay, touch/swipe may work correctly after ~45s, Home Screen may appear; touch still scrambled/dead or logo blink possible, not guaranteed. No auto reboot. Wait full capture, touch/swipe/button after 1 minute."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {
