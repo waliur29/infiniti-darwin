@@ -270,6 +270,224 @@ The future public installer will keep this shape: compatibility
 check first, one click, clear warnings, and an obvious way back to
 Android.
 
+## Full method — starting from zero (no files yet)
+
+This is the complete method for a newcomer who has **none** of the
+files. Read this first: this repository contains only code, scripts
+and docs. It does **not** contain the iOS system image, the kernel,
+the HackiOS loader binary, the UEFI boot image or any firmware —
+those are proprietary/private and are never published here. You must
+build or lawfully obtain every binary yourself, from your own device
+or from the upstream projects. Nothing below is a download link for
+proprietary files.
+
+**Current state (v80):** iOS 27.2 boots RAM-only to a **steady lock
+screen** (clock updating, "Swipe up to open" glowing, no spinner,
+flashlight exception gone). **Touch/swipe does not work yet and the
+Home Screen has not been reached.** Expect that result, not a usable
+phone.
+
+### Step 0 — What you need
+
+- OnePlus 15, hardware **PLK110**, codename `infiniti`, SoC
+  SM8850/canoe, fastboot product `canoe`. Other models are not
+  supported.
+- **Unlocked bootloader** (the script refuses otherwise).
+- Windows PC with `C:\platform-tools\fastboot.exe` (or fastboot in
+  PATH), USB cable, charged phone.
+- A Linux build machine/VM for the UEFI and loader builds.
+- Your own lawful sources for every binary in Step 2. If you cannot
+  obtain/build one, stop there — do not use random prebuilt packages
+  from strangers.
+
+### Step 1 — Clone this repository
+
+```sh
+git clone https://github.com/waliur29/infiniti-darwin.git
+cd infiniti-darwin
+```
+
+You now have: `README.md`, `STATUS.md` (evidence log),
+`CHANGELOG.md`, `REFS.md`, `probe-v80/` (launcher script +
+bootargs), `uefi/KingMarkDxe/` (our DXE checkpoint/loader-launch
+source), `infiniti-ramboot-probe/board/` (board DTS),
+`windows-extract/` (firmware extract scripts for your own device).
+
+### Step 2 — Obtain or build every binary yourself
+
+Create one fresh working folder (never mix files from older probe
+folders) and place the files exactly as in this table. The launcher
+hash-verifies every file listed in `SHA256SUMS.txt` and stops on any
+mismatch, so after assembling the folder you must regenerate
+`SHA256SUMS.txt` for **your** files (see Step 3).
+
+| File in folder | What it is | How you get it |
+|---|---|---|
+| `1-probe.cmd`, `probe.ps1` | Launcher | Copy from `probe-v80/` in this repo |
+| `bootargs.txt` | Kernel command line (Step 4) | Copy from `probe-v80/`, keep it byte-identical |
+| `board/board.dts`, `board/soc.dtsi`, `board/README.md` | Board config | Copy from `infiniti-ramboot-probe/board/` |
+| `probe-loader.img` | UEFI boot image (header v3) with the HackiOS loader embedded | Build it yourself (Step 2a) |
+| `loader.efi` | HackiOS loader built for the `infiniti` board | Build from HackiOS upstream with this repo's board files (Step 2b) |
+| `kernel` | Darwin/XNU kernel with the infiniti board support | Build from the HackiOS kernel source; not redistributed here |
+| `hakios-small.apfs` | Small HackiOS ramdisk (md1, mounted at `/hakios`) | Build/produce with the HackiOS tooling; not redistributed here |
+| `system-0.chunk` … `system-8.chunk` | iOS system image split into 9 resident chunks (root md0) | **Optional / bring your own** (Step 2c) |
+| `SHA256SUMS.txt` | Hash list the launcher verifies | Generate it yourself (Step 3) |
+
+#### Step 2a — Build the UEFI image (`probe-loader.img`)
+
+Upstream: Project-Aloha `mu_aloha_platforms`, target
+`oneplus-plk110` (SM8850/KaanapaliPkg, RELEASE, NoSb), submodules
+pinned by that tree. Apply this repo's changes on top: KingMark/
+KingSub checkpoint drivers in the APRIORI list, dispatch of the
+hanging drivers skipped (ClockDxe, UFSDxe, OplusStorageDxe,
+DDRInfo, Ocdt, OplusS4Reset — see "What works so far"), the stub
+Clock protocol installed at KingMark6 with UsbConfigDxe dispatched
+right after it, the 64 MB XNU Payload memory reservation at
+0xF0000000, and your `loader.efi` embedded as a FREEFORM RAW
+section. Build:
+
+```sh
+# in a mu_aloha_platforms checkout with submodules initialized
+PATH=<venv>/bin:/usr/lib/llvm-23/bin:$PATH \
+CLANG_BIN=/usr/lib/llvm-23/bin/ \
+<venv>/bin/python build_uefi.py -d oneplus-plk110
+# output: Build/KaanapaliPkg/oneplus-plk110.img (boot header v3)
+```
+
+Rename the output to `probe-loader.img`. Exact driver-by-driver
+history is in `STATUS.md` (probes v2–v33).
+
+#### Step 2b — Build the loader, kernel and ramdisk
+
+Use the HackiOS upstream source with this repo's board files
+(`board.dts`/`soc.dtsi`: panel AD296 1272×2772, framebuffer
+0xFC800000, GIC distributor 0x17000000 / redistributor 0x17080000,
+touch Synaptics S3910, explicit core MPIDRs
+`0x0 0x100 0x200 0x300 0x400 0x500 0x10000 0x10100`, and
+`loader { fb-base = <0xfc800000>; }` so the loader selects the
+`infiniti` profile even when no GOP protocol exists). The kernel
+must include the infiniti board support used here (display/vsync
+path, `flashlight_check` no-op, Synaptics touch bring-up — see
+`STATUS.md` v42–v80). UniXNU is reference only, not the main path.
+
+#### Step 2c — System image chunks (optional, bring your own)
+
+The 9 `system-*.chunk` files are the iOS 27.2 system image split
+into resident chunks; the launcher stages them via xnuloader
+(`oem ramdisk` + `append`) so they become root `md0`
+(4,639,444,992 bytes total in the current build; the script checks
+the chunk count and total size). **They are optional in this repo
+because they are proprietary and are never published here.** You
+must produce them yourself from a lawful source you are entitled to
+use. Without them you can still verify the early stages (UEFI
+stripes, loader stages, xnuloader USB enumeration, kernel entry),
+but root mount will fail and you will **not** reach the lock
+screen. Do not ask for or redistribute these files.
+
+### Step 3 — Assemble and hash the folder
+
+Final folder layout (one folder, nothing from older probes):
+
+```text
+infiniti-ramboot-probe-v80/
+  1-probe.cmd
+  probe.ps1
+  bootargs.txt
+  SHA256SUMS.txt
+  probe-loader.img
+  loader.efi
+  kernel
+  hakios-small.apfs
+  system-0.chunk ... system-8.chunk   (optional, see Step 2c)
+  board/
+    board.dts
+    soc.dtsi
+    README.md
+```
+
+Generate `SHA256SUMS.txt` over every file above (one
+`<sha256>  <relative/path>` line per file, forward slashes for
+`board/...`). On Windows PowerShell, from inside the folder:
+
+```powershell
+Get-ChildItem -Recurse -File | Where-Object Name -ne 'SHA256SUMS.txt' |
+  ForEach-Object {
+    $rel = $_.FullName.Substring((Get-Location).Path.Length + 1) -replace '\\','/'
+    "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $rel
+  } | Set-Content SHA256SUMS.txt -Encoding UTF8
+```
+
+### Step 4 — Bootargs (keep byte-identical)
+
+`bootargs.txt` is exactly 337 bytes (one line, no trailing changes):
+
+```text
+cpus=8 bootcpu=7 launchd_unsecure_cache=1 ca_vbl=1 metal=0 gpu=0 gl=0 caenv=CA_DISABLE_BACKDROP_CACHE=1 caenv=CA_DISABLE_FILTER_MERGING=1 caenv=CA_LOG_TRIPLE_BUFFERING=1 swaplog=1 waitstack=1 waitstack=sb bigstack=1 fb_scan=1 display_clocks=1 caenv=CA_ALWAYS_RENDER=1 backlight=2 bl_backend=soft bl_level=1000 sb_flashlight=0 sb_delay=5
+```
+
+Do not lengthen it casually: an 11-byte-longer bootargs (v73)
+panicked before the logo (dyld cache map failure), and the proven
+337-byte form is what v74/v76-full/v79/v80 ran. The launcher appends
+`epoch=<unix time + 30>` itself; do not add it by hand.
+
+### Step 5 — Run the probe (RAM-only)
+
+1. Charge the phone. Put it in fastboot mode (Power + Volume Down),
+   connect USB, keep it connected for the whole run.
+2. Run `1-probe.cmd`. In order, the script: verifies every SHA-256
+   in `SHA256SUMS.txt`; checks `getvar product` is `canoe` and
+   `getvar unlocked` is `yes` (stops and sends nothing otherwise);
+   `fastboot boot probe-loader.img` (**RAM only — nothing is
+   flashed, wiped or repartitioned**); waits up to 120 s for the
+   `xnuloader` fastboot device on USB (proven at t+35 s); reads the
+   loader log and **stops before running the kernel unless the
+   loader platform is `infiniti`**; stages the 9 system chunks
+   resident (root md0); builds the kernel payload
+   (kernel + `hakios-small.apfs` ramdisk + cmdline + usb=1, limit
+   63 MB) and stages it; runs `oem run`; then captures `log.txt`
+   every 15 s, 20 times (5 minutes). There is **no auto reboot**.
+3. Watch/photograph the screen. Expected current result: Apple logo,
+   then a steady lock screen (date/time, "Swipe up to open", clock
+   updating, no spinner). After ~1 minute try touch/swipe — it does
+   not work yet; that is the known open gate, not your mistake.
+4. Wait for `20/20 captures complete` before unplugging or closing
+   the window.
+5. Stuck anywhere? Hold **Power** to force-restart back to Android.
+   The RAM image is gone after reboot; Android and your data are
+   untouched. Do **not** rerun a failed probe before saving the
+   logs and a screen photo/video.
+
+### Step 6 — Read the logs
+
+Three files appear in the folder:
+
+- `probe-log.txt` — launcher log. Healthy lines, in order:
+  `hash OK`, `getvar product: ... canoe`, `getvar unlocked: ...
+  yes`, `Booting OKAY`, `xnuloader is up`,
+  `loader platform: infiniti`, `system image: 9 chunks, ...`,
+  `oem run` OKAY, then `log capture 1/20` … `20/20 captures
+  complete`. Any `STOP:` line says exactly where it stopped and
+  whether anything was sent to the phone.
+- `loader-log.txt` — HackiOS loader log. Healthy: a display line
+  (`display 1272 x 2772 at fc800000`, possibly preceded by
+  `display: no GOP; using splash framebuffer`) and
+  `platform infiniti`. `platform qemu-virt` means the board profile
+  was not selected — the kernel would panic in PL011 UART init
+  (v34/v37); the script stops before `oem run` in that case.
+- `log.txt` — kernel/userspace log, refreshed every 15 s. Healthy
+  milestones: kernel entry on the prime core, all processors
+  running, root mount (md0), `bsd_init`, launchd/backboardd/
+  SpringBoard running, frame commit (swap counter in the
+  thousands), steady lock screen, flashlight exception absent.
+  Known open items to look for: touch controller answers
+  (Synaptics S3910 supply/pins/AVDD), unlock answer, Home Screen —
+  none proven yet.
+
+Screen colour-stripe markers for the early stages are decoded in
+the next section. Claim progress only from these logs plus
+photo/video evidence, and mark anything unproven as unknown —
+that is this project's evidence rule (see `CONTRIBUTING.md`).
+
 ## Screen markers (how to read a probe)
 
 Colour stripes accumulate as boot stages pass. The two marker rows
