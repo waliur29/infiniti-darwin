@@ -1,5 +1,26 @@
 # Changelog
 
+## v110 — FPS 61/61, ring spinner fixed (2026-12-22)
+
+- v91-v109 brought GPU compositing/blur (backboardd only),
+  battery reporting, an FPS overlay, About-page and icon-pool
+  crash guards, and a surface reserve after memory-pressure
+  surface-allocation failures capped presentation at ~20 fps.
+- **v110 on device (owner report + log):** FPS overlay max
+  **61/61**; clock/battery status bar, some widgets loaded
+  with blur; Settings > Sounds & Haptics volume slider moves;
+  ring button from Notification Center no longer shows the
+  spinner; About page and Control Center open; action-button
+  single press goes directly to the Home Screen; power menu
+  opens with Power+Volume Up and Power+Volume Down.
+- Still broken/unproven: **Bluetooth** (Settings page does
+  not open; Settings hangs, Recents-close recovers), **Wi-Fi**
+  (does not turn on), **sound** (no audio; volume panel does
+  not appear on Volume Up/Down alone), no Camera app, full
+  GPU/UI acceleration and 165 Hz not proven. RAM-only; no
+  flash/wipe. No firmware, metallib, private package, binary
+  or log is published in this repository.
+
 ## Driver source published (2026-12-22)
 
 - Repository restructured in the per-device UniXNU port style:

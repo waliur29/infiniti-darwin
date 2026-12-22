@@ -1,28 +1,30 @@
-﻿# OnePlus 15 (infiniti) RAM boot probe v90 - PRIVATE. Nothing flashed/wiped.
-# v90: touch config verify gate only; v88/v89 lock-screen baseline unchanged.
-# Bug details (v89): Apple logo stuck, capture 20/20, swapsShown 50,
-# SpringBoard 16 lives signal 10 (per-boot race, crash began before touch
-# bring-up; v87/v88 lock screen was steady). Touch still proved the config
-# path: identify OK S3910VA0A0, app-info max 12719x27719, GET config 128
-# bytes (firmware config invalid), SET default 17 bytes answered code 0x1,
-# verify read-back 128 bytes whose first 17 bytes match the default config
-# exactly - SET succeeded, but v89 verify demanded len == 17, called it a
-# mismatch, and the parser config stayed unknown (config_layout_parse
-# rejected the non-zero stale tail past CFG_END), so no report would post
-# (touch reports 0, posted 0). Home Screen not reached.
-# Fix details (v90, kernel + banner only): verify accepts a read-back of
-# len >= 17 whose first 17 bytes match the default config (the controller
-# returns a fixed 128-byte buffer; parser config = default, gate v90), and
-# config_layout_parse ignores whatever follows CFG_END so a verify-got
-# fallback config in the same fixed buffer is valid too. No timing, power,
-# defer or bootargs change; v88 baseline otherwise unchanged.
-# Same board.dts/hakios-small/9 system chunks, bootargs unchanged
-# 337 bytes, RAM-only, no auto reboot, flash/wipe none.
-# Screen: lock screen may return steady (v87/v88) or logo blink/stuck
-# (per-boot race, as v89); after ~45 s touch/swipe may work with correct
-# coordinates and Home Screen may appear; touch still dead also possible
-# - not guaranteed. Proof: gate v90 verify config OK, first decoded
-# finger, finger DOWN, posted, unlock, swap.
+﻿# OnePlus 15 (infiniti) RAM boot probe v110 - PRIVATE. Nothing flashed/wiped.
+# v109 on device (capture 20/20): Apple logo stuck, power x2 ->
+# lockscreen, clock blinking, FPS max 21/21. Banner/gate v109 and
+# refreshHz 60 proven, so the 60 Hz revert DID run -- swapsShown
+# still only 3538 (v106: 13796), flat 20 fps, full-screen surface
+# alloc failing from the start (fail #10500, surfaces 3-4, 17 MB,
+# kept pieces 0), dgpu worked ~0 ms. The v107 regression was NOT
+# the 120 Hz publish alone.
+# Change details (v110): (1) surface reserve -- on the first fresh
+# big-surface allocs, while memory is plentiful, up to 2 extra
+# same-size pieces go into the kept pool (gate v110 reserve line),
+# so in-flight frames reuse reserved memory; (2) GPU governor
+# drawing floor back to proven v106 422 MHz (v107 578 never
+# engaged). Refresh 60 Hz published, ringer guard kept (inert).
+# 165 Hz: no DSI mode switch, not fake-published. Fully-GPU UI:
+# still needs MPS metallib; backboardd GPU only.
+# Baseline lock/Home/touch/buttons, gen8 GPU, Metal restricted,
+# iconpool, FPS, battery, surface retry, action single-press,
+# push_surface nop, ML3 guard kept. Bootargs 337B. RAM-only, no
+# auto reboot. Wi-Fi/Bluetooth/sound unchanged.
+# Screen: lock -> Home + touch + blur most likely, FPS overlay
+# back toward ~61/61, clock steady; 20 fps/black may return if
+# the reserve does not land; not guaranteed.
+# Proof: banner v110, gate v110 reserve kept 2/2, gate v110
+# display published refresh 60, fb-state refreshHz 60 + panelHz
+# 120, swapsShown v106 range, surface fail count low, gate v110
+# hidden/iconpool, only backboardd device, draws, PRESSED.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -42,8 +44,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v90 (RAM only, no flash, no wipe)"
-Log "v89: Apple logo stuck, capture 20/20, swapsShown 50, SpringBoard 16 lives signal 10 (per-boot race before touch bring-up). Touch: identify OK S3910VA0A0, app-info max 12719x27719, GET config 128B invalid, SET default 17B code 0x1, verify read-back 128B first 17B match default exactly - SET OK but v89 verify len==17 mismatch, parser config unknown, reports 0 posted 0. v90: verify len>=17 + first 17B match = OK (parser=default, gate v90), config_layout_parse ignores stale tail past CFG_END. Same defer/power/timing/bootargs 337B as v88/v89. Screen: lock screen may return steady or logo blink/stuck; touch/swipe may work correctly after ~45s, Home Screen may appear; touch still dead possible, not guaranteed. No auto reboot. Wait full capture, touch/swipe/button after 1 minute."
+Log "OnePlus 15 RAM boot probe v110 (RAM only, no flash, no wipe)"
+Log "v110: v109 ran at 60 Hz (banner/gate v109, refreshHz 60) yet stalled at flat 20 fps, FPS max 21/21, clock blinking, logo until power x2, swapsShown 3538, surface alloc fail #10500 -- so the stall is the third full-screen surface never landing under memory pressure, not the 120 Hz publish. v110 reserves up to 2 full-screen surface pieces early (gate v110 reserve) and reverts GPU floor to proven v106 422 MHz; refresh 60 Hz, ringer guard kept, iconpool + restricted Metal kept, FPS overlay + battery kept, baseline unchanged, bootargs 337B, RAM-only, no auto reboot. Wi-Fi/Bluetooth/sound unchanged. Screen most likely lock -> Home + touch + blur, FPS back toward ~61/61, clock steady; 20 fps/black may return - not guaranteed. Wait full capture, do the checks while capture runs, unlock, swipe Home pages, swipe down notification bar, open Settings/About, press power/volume/action, tap notification ring button, touch/swipe; photo/video Home Screen and FPS overlay."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {

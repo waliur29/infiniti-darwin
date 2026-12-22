@@ -3531,3 +3531,1277 @@ flashed, wiped or repartitioned.
   (README/STATUS/CHANGELOG/description, probe-v89 docs
   replaced by probe-v90, cleanup + CI verified in the same
   update).
+
+## Probe v92 gate diagnostic patch (2026-12-22)
+- Owner: GPU/Metal wanted, icons not loading, panel supports 165 Hz;
+  button/Wi-Fi/audio gates in the same run, v90 Home Screen baseline
+  must not regress.
+- Evidence: bootargs metal=0 gpu=0 gl=0, log metalDevice=nil and
+  "no GPU draws" (software rendering - icon load gate), fb-state
+  panelHz 120 periodUs 8295. Board features are only display-scan +
+  touch-synaptics: no gpu-a660 (Adreno 840 is gen8, driver is
+  A660-family, no profile/firmware in small image, HakiosGPU never
+  starts), no buttons-pmic (DTB wiring: PMK8850 pon_hlos@1300 slave 0
+  peripheral 0x13 pwrkey+resin, volume-down PMIC GPIO - not in
+  board.dts yet), no wifi-wcn6750 (CNSS radio, different path), no
+  adsp (audio sink only). Display scan is followed, not set; 165 Hz
+  needs a DSI panel mode switch the kernel does not have.
+- v92 (small hash-verified patch into v76-full at v90/v91, kernel +
+  probe.ps1 banner v92 only, bootargs 337 bytes unchanged, RAM-only,
+  no auto reboot): drivers.c gate_v92_report() logs gate v92 lines
+  for GPU/Metal/icon, buttons, Wi-Fi, audio, display; no register
+  touched, baseline unchanged. Kernel rebuilt exit 0 (drivers.o,
+  Mach-O arm64, 19629552 bytes, sha256
+  121ccc42d2c5fd39e02d69d29824bd2bdaa1d5f33edcc2567dd82de5e8f7d1ce;
+  strings prove 6 gate v92 lines; build log v92-build.log). Package
+  infiniti-ramboot-probe-v92-patch-PRIVATE.zip (7416504 bytes, sha256
+  a5d1167bb76a4468b34bdbde292db6bd3d43ea71a601fea75ea9efbb3c9ab557);
+  SHA256SUMS 19 entries, zip integrity verified.
+- Screen expectation: diagnostic only - Home Screen most likely as
+  v90, icons most likely still slow/absent, 120 Hz most likely;
+  logo blink/stuck (per-boot race) also possible - not guaranteed.
+  Proof: gate v92 lines, fb-state panelHz/periodUs, swapsShown.
+  Device result pending; no flash/wipe.
+- GitHub: not updated - diagnostic only, not a proven big change.
+
+## Probe v92 result + v93 buttons patch (2026-12-22)
+- v92 on device (owner logs log-42145cfb.txt + probe-log-36752e91.txt,
+  capture 20/20): swapsShown 13258, panelHz 120, touch reports
+  195/posted 167, SpringBoard ended signal 9. Gate v92 lines 56-61:
+  features 0x40002000 (display-scan + touch-synaptics only), metal=0
+  gpu=0, no buttons/wifi/adsp bootarg. Owner: Wi-Fi will not turn on,
+  Bluetooth Settings spins.
+- DTB wiring (parent-verified): pon_hlos@1300 slave 0 peripheral
+  0x13, pwrkey linux,code 0x74, resin code 0x73 = volume UP on this
+  phone; gpio_keys vol_down code 0x72, gpios phandle 0x6fa pin 6
+  active-low; 0x6fa = pmh0101@1 (slave 1) pinctrl@8800, so GPIO6 is
+  peripheral 0x18d. buttons.c's assumed mapping (resin=vol down,
+  GPIO=vol up) is reversed here.
+- v93 (small hash-verified patch into v76-full at v92, kernel +
+  probe.ps1 banner v93 only, bootargs 337 bytes unchanged, RAM-only,
+  no auto reboot, flash/wipe none; v90 Home Screen + touch baseline
+  otherwise unchanged): board_table.h infiniti row gains
+  HAKIOS_HAS_BUTTONS_PMIC + .buttons { pon 0x013, volume_gpio 0x18d,
+  resin_volume_up 1 } (board.h field renamed volume_up ->
+  volume_gpio + resin_volume_up flag; other boards' mapping
+  unchanged). buttons.c: pon_volume/gpio_volume pointers by board
+  flag, default on when the board lists buttons-pmic and no buttons=
+  bootarg is given (buttons=0 disables), read-only SPMI observer
+  poll, gate v93 marker lines in init + step 5; existing buttons
+  step 1-5 and PRESSED/released lines are the press proof.
+  synaptics.c gate-buttons log line updated to default-on.
+  drivers.c gate_v93_report replaces gate_v92: buttons gate plus
+  honest gates with next steps -- GPU/Metal/icon (Adreno 840 gen8
+  vs A660-family driver, no profile/firmware in small image; next:
+  gen8 driver port), Wi-Fi (CNSS vs WCN6750 driver; next: CNSS
+  driver), Bluetooth (no BT wiring/feature/bootarg; next: DTB
+  wiring + matching driver), audio (no adsp feature/firmware/
+  memory; next: SM8850 ADSP bring-up), battery (battery-uefi
+  feature 0, no battery=1/battery_shared_pa in 337-byte bootargs,
+  no loader cache proven in v92 log; stays off, no fake level),
+  display 165 Hz (scan followed not set, no DSI mode switch).
+  No fake enable anywhere.
+- Kernel rebuilt exit 0 (env.sh + xnumake replica with BUILD_LTO=0,
+  XNU_CLANG_DIR /usr/lib/llvm-23/bin; buttons.o/drivers.o/board.o/
+  synaptics.o recompiled, Mach-O arm64, 19629608 bytes, sha256
+  a7f77f6f09d97aec57732f1b3eb7f6b854c4dea73677366d5d11022ca5203c05;
+  strings prove 10 gate v93 lines, 0 gate v92; build log
+  v93-build.log). Note: kernel/build.sh would regenerate
+  board_table.h from arch/arm64/boot/dts and overwrite the infiniti
+  buttons row -- the replica xnumake path (as v87-v92) does not.
+- Package infiniti-ramboot-probe-v93-patch-PRIVATE.zip (7417763
+  bytes, sha256
+  63a592253e4586104c40ae68a64cabadc7f25eb112c8390b08110d7b1808b366);
+  apply script hash-verifies every pre-existing file including the
+  9 system chunks and bootargs (337 bytes), replaceable hashes now
+  include the v92 kernel/probe.ps1/SHA256SUMS, replaces only
+  kernel/probe.ps1/SHA256SUMS.txt, refuses on any mismatch, prints
+  "Patch applied OK: folder is now v93"; SHA256SUMS 19 entries
+  verified (only kernel/probe.ps1 lines changed from v92;
+  board.dts against the v77 patch copy, the rest against the local
+  v76-full folder), zip integrity + extraction hashes verified
+  (extracted tree identical).
+- Screen expectation: Home Screen + touch most likely as v90/v92;
+  power/volume keys may work now (volume direction proves the
+  resin/GPIO mapping); icons still slow/absent, Wi-Fi/Bluetooth
+  still cannot turn on, audio/battery unchanged, 120 Hz; logo
+  blink/stuck (per-boot race) also possible - not guaranteed.
+  Proof: gate v93 lines, buttons step 1-5, PRESSED per key,
+  fb-state panelHz, swapsShown, posted. Device result pending;
+  no flash/wipe.
+- GitHub: not updated - buttons not proven on device yet, not a
+  proven big change.
+
+## Probe v93 result + v94 action/volume patch (2026-12-22)
+- v93 on device (owner logs log-7454a583.txt + probe-log-499c5836.txt,
+  capture 20/20): swapsShown 13562, panelHz 120, buttons step 1-5 OK
+  (pon status 0x10 released, GPIO6 input/pull-up/enabled level high),
+  30006 bus reads 0 failed, but 0 presses of power/volume in the log
+  and touch reports 0/posted 0 in that capture. Owner afterwards:
+  power button works, volume and action buttons do not.
+- DTB: action/Plus key is oplus-magic-buttom, gpios TLMM gpio97
+  active-low, linux,code 0x2df, pinctrl gpio_aikey_gpio_default-state
+  (function gpio, drive 6, bias-disable) - it was never wired in
+  buttons.c (only power + two volume keys), so it could not work.
+  Volume wiring (resin=up bit6, PMH0101 GPIO6=down) is as DTB and
+  power on the same PON block works, so why volume shows nothing is
+  unproven (kernel bit not moving vs userspace/HUD); v94 logs raw
+  transitions to prove which.
+- v94 (small hash-verified patch into v76-full at v93, kernel +
+  probe.ps1 banner v94 only, bootargs 337 bytes unchanged, RAM-only,
+  no auto reboot, flash/wipe none; Home Screen baseline unchanged):
+  board.buttons.action_gpio=97 (infiniti only); buttons.c polls
+  TLMM gpio97 active-low in the same 16 ms thread, eGPIO enable
+  bit12 set if bit11 present (synaptics v87), function/output
+  cleared, cfg/io logged gate v94, posted as HAKIOS_BUTTON_HOME
+  record; raw pon-status and volume-GPIO level transitions logged
+  gate v94 (capped 64); summary counts action presses; drivers.c
+  gate_v94_report. Kernel rebuilt exit 0 (env.sh xnumake replica,
+  BUILD_LTO=0, XNU_CLANG_DIR /usr/lib/llvm-23/bin, buttons.o/
+  drivers.o/synaptics.o recompiled, Mach-O arm64, 19629784 bytes,
+  sha256 6744244d7e7b85c059dea8e41b274e70fe9007a573037407926eaad3a2e7981b;
+  strings prove 13 gate v94 lines; build log v94-build.log).
+  Package infiniti-ramboot-probe-v94-patch-PRIVATE.zip (7401360
+  bytes, sha256 1ca82da3925c461c0cfde4da6362869b49ad1dd9fe4c6059248c855d6a166892);
+  apply script hash-verifies every pre-existing file including the
+  9 system chunks and bootargs (337 bytes), replaceable hashes now
+  include the v93 kernel/probe.ps1/SHA256SUMS, replaces only
+  kernel/probe.ps1/SHA256SUMS.txt, refuses on any mismatch, prints
+  "Patch applied OK: folder is now v94"; SHA256SUMS 19 entries
+  verified, zip integrity verified.
+- Screen expectation: Home Screen + touch + power most likely as
+  v93; action key may now act as Home, volume may show HUD or the
+  gate v94 raw lines will prove whether its bits move; icons still
+  slow, Wi-Fi/Bluetooth still off, 120 Hz; logo blink/stuck
+  (per-boot race) also possible - not guaranteed. Proof: gate v94
+  action cfg/io, PRESSED per key incl. action, gate v94 pon/gpio
+  raw transitions, swapsShown. Device result pending; no flash/wipe.
+- GitHub: not updated - not a proven big change yet.
+
+## Probe v94 result + v95 diagnostic kernel (2026-12-22)
+- v94 on device (owner logs log-e05432c9.txt + probe-log-bcaf1536.txt,
+  capture 20/20): logo -> spinner -> lock screen -> spinner,
+  swapsShown 7048, panel 120 Hz, backboardd pid37 kept swapping
+  (spinner animation). SpringBoard pid32 reached windows14 then
+  signal 10 (lines 2284/2302; farRead err14, second thread far
+  10f65ffff at the end of a 128K region x0=10f640000 x1=1ffff);
+  restart pid237 lock screen/windows14, unlock asked answer 0, then
+  signal 10 right after the first touch DOWN sample type1 (line
+  4092, pc unslid 185137990, far 0, esr 56000080, pcRead err14 --
+  pc page unmapped), SpringBoard not-running for the rest of the
+  capture, so spinner returned and Home Screen did not appear this
+  boot. Touch itself OK: reports 618, posted 375, undecodable 0,
+  gesture swipe-up bottom-edge yes. Buttons proven in kernel:
+  power, volume up (resin bit6), volume down (GPIO level), action
+  gpio97, all PRESSED/released in log (from line 6343); no HUD/Home
+  seen because SpringBoard was dead. Per-boot SpringBoard crash
+  race (v90 Home Screen in one life); no proof the v94 button change
+  caused the crash (crash before any button press). gate87
+  vm_fault-fail lines in this log: 0, so the SIGBUS Mach code/sender
+  is unproven -- SIGBUS is EXC_BAD_ACCESS with code !=
+  KERN_INVALID_ADDRESS (ux_exception.c), but which code/thread is
+  unknown.
+- v95 (diagnostic only, baseline unchanged, no exit-park: parking a
+  SIGBUS thread would leave SpringBoard half-dead, unproven/unsafe):
+  drivers.c gate_v95_report replaces gate_v94 (buttons/GPU/Wi-Fi/
+  Bluetooth/audio/battery/display gates kept, plus gate v95
+  springboard-crash line); ux_exception.c gate v95 ux-exception
+  (exception/code/subcode/signal/tid, SpringBoard fatal signals
+  only, before threadsignal) + hk_uthread_exc accessor;
+  kern_sig.c gate v95 threadsignal (caller return address, current
+  proc, code, target tid); loader_return.c gate v95 crash (tid,
+  uu_exception/uu_code/uu_subcode, esr + esr-ec, pc/lr unslid, far);
+  sleh.c gate v95 vm_fault-fail (SpringBoard-only cap 32, result/
+  fault_addr/type/fault_code/esr/pc/tid). No timing, lock, mapping,
+  touch, button, display or bootargs change; bootargs stay 337
+  bytes, RAM-only, no auto reboot.
+- Kernel rebuilt exit 0 (env.sh xnumake replica, BUILD_LTO=0,
+  XNU_CLANG_DIR /usr/lib/llvm-23/bin; drivers/ux_exception/kern_sig/
+  loader_return/sleh recompiled, Mach-O arm64, 19629864 bytes,
+  sha256
+  0c8845279d62ee3c9945455c02a17fcab631d7fc6f9c62d23a385913d17b7e4e;
+  strings prove 13 gate v95 lines, 5 gate v94 lines remain from
+  buttons.c/synaptics.c; build log v95-build.log).
+- Package infiniti-ramboot-probe-v95-patch-PRIVATE.zip (7420993
+  bytes, sha256
+  ac617c69feae4bcf5cf727b0fa2a68ec55943c6c677378394a4678839c8a3b56)
+  made after owner's explicit go-ahead ("sob allow", no permission
+  to be asked for patches): small hash-verified patch into v76-full
+  at v94, kernel + probe.ps1 banner v95 only, bootargs 337 bytes
+  unchanged, RAM-only, no auto reboot; apply script replaceable
+  hashes now include the v94 kernel/probe.ps1/SHA256SUMS, replaces
+  only kernel/probe.ps1/SHA256SUMS.txt, refuses on any mismatch,
+  prints "Patch applied OK: folder is now v95"; SHA256SUMS 19
+  entries verified (only kernel/probe.ps1 lines changed from v94;
+  board.dts against the v77 patch copy, chunks unchanged from v94),
+  zip integrity + extraction hashes verified (extracted tree
+  identical). Device result pending; no flash/wipe.
+- Screen expectation: diagnostic only, screen may not change --
+  Home Screen + touch + buttons as v90/v94 if the boot wins the
+  race, or lock screen -> spinner / logo blink if SpringBoard dies
+  signal 10 again; icons still slow, Wi-Fi/Bluetooth still off,
+  120 Hz; not guaranteed. Proof: gate v95 ux-exception /
+  threadsignal / vm_fault-fail / crash lines naming thread, Mach
+  code and signal generator, plus PRESSED, posted, swapsShown.
+- GitHub: not updated - diagnostic only, not a proven big change.
+
+## Probe v94 owner result (2nd boot) + v96 action/volume patch (2026-12-22)
+- Owner: v95 diagnostic will not be flashed, rebuild wanted; v94 sound/
+  GPU/volume button not fixed, action double press does something
+  screenshot-like, Home Screen then spinner again. Standing permission:
+  no asking for patches ("sob allow").
+- v94 2nd boot (owner logs probe-log-e9cde266.txt capture 20/20 banner
+  v94 + log-8546d4c1.txt): Home Screen + touch, swapsShown 10734
+  (fb-state #20), panel 120 Hz, touch reports 870/posted 653 by the last
+  summary, gestures incl. swipe-up bottom-edge. Buttons proven in
+  kernel again: volume up 6, volume down 4, action 8 presses, power 0
+  in that capture; no volume HUD line in the log. Action double press
+  proven as double HOME: presses at 371.830 s and 372.046 s (~100 ms
+  release-to-press) posted two HOME records (buttons.c action record =
+  HAKIOS_BUTTON_HOME, inject maps it to HID consumer Menu 0x40) and
+  SBSwitcherViewController appeared at 03:15:16.920 -- the app switcher
+  cards are the screenshot-like screen. Spinner after Home this boot
+  was a different path from the 1st boot's SpringBoard signal 10:
+  backboardd[37] died signal 6 on a push_surface assertion
+  (ogl-context.cpp:1309, line 6254), runningboardd[31] then SIGKILLed
+  SpringBoard[32] (namespace 15, lines 6391/6466), backboardd restarted
+  as pid 289 and kept swapping, SpringBoard did not restart in the
+  capture (wait-state not-running). That assertion is userspace
+  libhakios, not fixed by a kernel patch. Sound: HAL audio device
+  present (line 509) yet owner reports Settings sound grey/no audio;
+  adsp feature 0, no ADSP/speaker route. GPU metal=0 gpu=0,
+  metalDevice=nil, software rendering, icons slow.
+- v96 (small hash-verified patch into v76-full at v94 or v95,
+  kernel + probe.ps1 banner v96 only, bootargs 337 bytes unchanged,
+  RAM-only, no auto reboot, flash/wipe none; lock/Home/touch/power
+  baseline unchanged): buttons.c action single-press HOME only -- a
+  2nd action press starting within 700 ms of the previous posted
+  release is suppressed (not posted, its release not posted either,
+  gate v96 log + suppressed count in the minute summary), one press
+  still goes Home; power/volume records unchanged. input.c gate v96
+  button queue proof: button records counted apart from touch DOWN/UP
+  and logged (cap 64) with reader pid and last record finger
+  (1=lock 2=volume-up 3=volume-down 4=home/action), proving userspace
+  read each volume/action record -- no HUD with queue proof present
+  means the audio route/volume service, not the kernel bit (volume
+  goes to the same queue and HID consumer usages 0xe9/0xea as the
+  proven HOME record). drivers.c gate_v96_report replaces gate_v95;
+  the v95 crash diagnostic code (gate v95 ux-exception/threadsignal/
+  vm_fault-fail/crash in ux_exception.c/kern_sig.c/loader_return.c/
+  sleh.c) is kept unchanged. Sound/GPU/Wi-Fi/Bluetooth/battery/
+  display: no fake enable, gate lines name the next step (SM8850 ADSP
+  bring-up, gen8 A8xx GPU port, CNSS Wi-Fi, DTB BT wiring, loader
+  battery cache, DSI mode switch for 165 Hz).
+- Kernel rebuilt exit 0 (env.sh xnumake replica, BUILD_LTO=0,
+  XNU_CLANG_DIR /usr/lib/llvm-23/bin; input.o/drivers.o/buttons.o
+  recompiled, Mach-O arm64, 19629928 bytes, sha256
+  0be35feb4048d9497091a7364aa0490d6cc2c33af3a032cabd9d0596c4990e1a;
+  strings prove 17 gate v96 lines, gate v95 crash lines kept, 0 gate
+  v94; build log v96-build.log). Package
+  infiniti-ramboot-probe-v96-patch-PRIVATE.zip (7422666 bytes, sha256
+  4a45ab9b594c14ca146542c2914271a79a52f5f7b9529dbc2c460550f9133f81);
+  apply script hash-verifies every pre-existing file including the
+  9 system chunks and bootargs (337 bytes), replaceable hashes now
+  include both the v95 and v94 kernel/probe.ps1/SHA256SUMS (owner is
+  on v94, v95 not flashed), replaces only kernel/probe.ps1/
+  SHA256SUMS.txt, refuses on any mismatch, prints "Patch applied OK:
+  folder is now v96"; SHA256SUMS 19 entries verified (only
+  kernel/probe.ps1 lines changed from v95; board.dts against the v77
+  patch copy, the rest against the local v76-full folder), zip
+  integrity + extraction hashes verified (extracted tree identical).
+- Screen expectation: Home Screen + touch most likely if the boot
+  wins the race; action once or twice quickly = Home only, no app
+  switcher; volume HUD may or may not appear (no audio route);
+  icons still slow, sound grey, Wi-Fi/Bluetooth still off, 120 Hz;
+  spinner/logo blink still possible (SpringBoard signal-10 race or
+  backboardd assertion path) - not guaranteed. Proof: gate v96
+  lines, PRESSED per key, gate v96 button queue proof, gate v96
+  action suppressed on a quick double press, gate v95 crash lines
+  if SpringBoard dies, posted, swapsShown. Device result pending;
+  no flash/wipe.
+- GitHub: not updated - not a proven big change yet.
+
+## Probe v96 result + v97 surface/spinner patch (2026-12-22)
+- v96 on device (owner report + logs probe-log-2354185d.txt capture 20/20
+  banner v96 + log-3c20cd4e.txt): checking anything brings the spinner,
+  sound/GPU not fixed, the rest uncheckable for the spinner. Log: Home/touch
+  baseline reached (touch reports 1114, posted 813, undecodable 0, gestures
+  43 incl. swipe-up bottom-edge), swapsShown 8123 (fb-state #20), panel
+  120 Hz, backboardd[37] kept swapping to the end, but SpringBoard[32]
+  died signal 10 (line 5416 gate v95 crash: tid 248, uu_exception 1,
+  uu_code 10, uu_subcode 0x314618008, esr 56000080 esr-ec 0x15,
+  pc-unslid 1804c9f38, far 0; gate68 si_pid 0 si_code 1) and never
+  restarted in the capture (wait-state not-running) -- that dead
+  SpringBoard is the spinner, not a backboardd death (no push_surface
+  assertion this boot). Just before the crash, full-screen IOSurface
+  allocations failed 28 times in the log (828x1792, 5963776 bytes, only
+  4-5 surfaces/17 MB in use; first at Preferences opening, line 3598;
+  small 333x333 icon surfaces still succeeded at lines 5409-5412).
+  Buttons: only volume-down pressed once (294.110 s, released 215 ms),
+  power/volume-up/action 0 in that capture, and no gate v96 button queue
+  proof line appeared at all although userspace read touch samples
+  (input: sample type 1/2, lines 3423-3432) -- per-read proof lines
+  cannot be the only evidence. Sound: adsp feature 0, HAL device present
+  (line 508), no ADSP/speaker route, Settings grey. GPU: metal=0 gpu=0,
+  metalDevice=nil (line 792), no GPU draws (line 782), software icons.
+  Wi-Fi/Bluetooth/battery/165 Hz gates unchanged from v96 report lines.
+- v97 (small hash-verified patch into v76-full at v96, kernel +
+  probe.ps1 banner v97 only, bootargs 337 bytes unchanged, RAM-only,
+  no auto reboot, flash/wipe none; lock/Home/touch/power baseline and
+  action single-press HOME unchanged): MiniIOSurface.cpp surfaceMemory()
+  -- a failed allocation now evicts every non-busy kept piece (wired
+  memory of other sizes; a same-size piece would already have been
+  reused) and retries once, logging gate v97 surface (evicted
+  count/bytes, retry OK/still no memory, surfaces/MB in use). input.c
+  hakios_input_queue_report() prints gate v97 queue counters (reader
+  pid, posted/read totals, button records apart, depth, dropped-oldest)
+  from the buttons minute summary; per-read gate v97 button queue proof
+  kept. drivers.c gate_v97_report replaces gate_v96 (surface/spinner
+  line added; GPU/Wi-Fi/Bluetooth/audio/battery/display honest gates
+  and next steps unchanged, no fake enable); buttons.c gate strings
+  v97, behaviour unchanged; v95 crash diagnostic kept.
+- Kernel rebuilt exit 0 (env.sh xnumake replica, BUILD_LTO=0,
+  XNU_CLANG_DIR /usr/lib/llvm-23/bin; MiniIOSurface.cpo/input.o/
+  drivers.o/buttons.o recompiled, Mach-O arm64, 19629976 bytes, sha256
+  655c25dbdfd47c1fdbf3a94eebaffa50570bf9af822093571b6e916aebbca6c7;
+  strings prove 20 gate v97 lines, 0 gate v96, gate v95 kept;
+  surfaceMemory disassembly checked; build log v97-build.log).
+  Package infiniti-ramboot-probe-v97-patch-PRIVATE.zip (7423272 bytes,
+  sha256 ecc01482eb7edf9c2c63fbdbbd11d563824edfba7b6423b878c7282be05e9932);
+  apply script hash-verifies every pre-existing file including the
+  9 system chunks and bootargs (337 bytes), replaceable hashes now
+  include the v96 kernel/probe.ps1/SHA256SUMS, replaces only
+  kernel/probe.ps1/SHA256SUMS.txt, refuses on any mismatch, prints
+  "Patch applied OK: folder is now v97"; SHA256SUMS 19 entries verified
+  (only kernel/probe.ps1 lines changed from v96), zip integrity +
+  extraction hashes verified (extracted tree identical).
+- Screen expectation: Home Screen + touch most likely if the boot wins
+  the race; opening Settings/apps may now get its full-screen surface
+  (gate v97 surface retry OK) and stay, or spinner may still come
+  (still-no-memory means the wired limit is elsewhere; signal-10 race
+  also possible) - not guaranteed. Icons still slow, sound grey,
+  Wi-Fi/Bluetooth still off, 120 Hz. Proof: gate v97 lines, gate v97
+  surface retry, gate v97 queue counters, PRESSED per key, gate v95
+  crash lines if SpringBoard dies, posted, swapsShown. Device result
+  pending; no flash/wipe.
+- GitHub: not updated - not a proven big change yet.
+
+## Probe v97 result + v98 gen8 GPU patch (2026-12-22)
+- v97 on device (owner report + logs probe-log-33779084.txt capture
+  20/20 banner v97 + log-b0a5496c.txt): action press -> spinner; Wi-Fi
+  no; volume nothing; GPU/icon same. Log: Home/touch baseline,
+  swapsShown 10512 by fb-state #26, backboardd[294] swapping at end,
+  SpringBoard not-running (last pid 32). Cause this boot is NOT
+  surface alloc (gate v97 surface lines 0, no alloc failure, retry
+  never fired) and NOT signal-10 race: volume up x2/down x2 proven
+  PRESSED, action PRESSED 405.350s released 405.499s (single HOME
+  posted), then backboardd[37] Assertion failed push_surface
+  ogl-context.cpp:1309, crash signal 6 (line ~4971), same userspace
+  libhakios path as v94 2nd boot; SpringBoard then not-running,
+  spinner. Later power/volume/action presses still proven in kernel
+  (final summary power1 volup4 voldown4 action4) but no HUD (no audio
+  route) and SpringBoard dead. metalDevice=nil, no GPU draws.
+- v98 (small hash-verified patch into v76-full at v97, kernel +
+  probe.ps1 banner v98 + SHA256SUMS + hakios-small.apfs, bootargs 337
+  bytes unchanged, RAM-only, no auto reboot, flash/wipe none;
+  lock/Home/touch/buttons, v97 surface retry and action single-press
+  HOME unchanged in code paths): Adreno 840 gen8 driver imported from
+  melvincarroz/ios-hyper (popsicle SM8850/Adreno 840, same chip id
+  0x44050a01) -- bsd/dev/board/adreno_gen8.c + adreno_gen8_regs.h
+  (APSL/license headers kept, credit comment added; regs header
+  byte-identical to existing gen8_regs.h), added to bsd/conf/files,
+  CONFIG_ADRENO_GEN8 in kconfig.h; board.h HAKIOS_HAS_GPU_GEN8 =
+  1u<<31 (bit 31 was free), board_table.h infiniti row gains the
+  feature and feature names gain "gpu-gen8"; adreno.c dispatches
+  hakios_gpu_*/hakios_adreno_stop/quiesce to gen8 when the feature is
+  present (A660/A618 paths unchanged; unmap returns true as ios-hyper);
+  drivers.c calls hakios_gen8_init() after hakios_adreno_init() as
+  ios-hyper does (A660 init returns at once on infiniti, no gpu-a660
+  feature); thermal.c gains hakios_thermal_guard() returning 0 (this
+  tree has no guard policy, gen8 governor holds gpu8_speed).
+  Default-on for infiniti only: bootargs carry gpu=0 metal=0 and no
+  gpu8, so with neither gpu8 nor gpu=1 given, phases 1..6 run with
+  keep=1 (log "gate v98 gpu8 default-on infiniti"); gpu8=0 still
+  disables (escape hatch, but needs a bootargs edit). Metal stays 0:
+  system-0.chunk contains the string "HakiosMetal.bundle" (no
+  libvulkan_freedreno in any chunk), so a HakiosMetal plug-in likely
+  already exists in the system image, backend unknown (probably A660
+  native); v99 must check before metal=1, icons/metal stay software
+  until Turnip/metal2vulkan userspace. gate_v98_report replaces
+  gate_v97 (buttons/surface/crash lines kept, surface line now records
+  the v97 push_surface result and does not claim the spinner fixed;
+  GPU line as above; Wi-Fi line: Peach/Ganges FastConnect
+  (peach/ + amss20.bin + tmel_peach_20.elf in OnePlus firmware, same
+  as popsicle), Peach core port next, not CNSS/WCN6750; Bluetooth:
+  same combo, GENI UART, gngbtfw20.tlv/gngbtnv20 NOT in our firmware
+  extract, needs phone pull + DTB bt_uart wiring; audio: ADSP regions
+  match popsicle (q6_adsp_dtb_region@a1380000,
+  adspslpi_region@a1400000), adsp firmware in extract, but
+  sm8850_dsp.c + ACDB graphs + amp driver not ported, sound stays
+  grey; battery/display unchanged). buttons.c/input.c/MiniIOSurface
+  gate strings v97 -> v98, behaviour unchanged.
+- Small image rebuilt losslessly: extracted all 185 files/86 dirs/1
+  symlink from v76-full hakios-small.apfs (apfs.py, manifest of
+  mode/uid/gid, root mode 042705), added fw/gen80200_gmu.bin (114231),
+  gen80200_sqe.fw (121172), gen80200_aqe.fw (25880),
+  gen80200_zap.mbn (12088) from the OnePlus firmware tar (private
+  only), rebuilt with mkapfs.py -z --plain fw (fw plain/uncompressed),
+  re-extracted and hash-compared: 189 files = old 185 + 4, every old
+  file hash identical, mode/uid/gid identical, symlink/root identical,
+  census clean (276 entries, checksums 0 bad). check-image.py's
+  apfsck/apfs-tool are not built in this tree, so that step could not
+  run. New hakios-small.apfs 16531456 bytes, sha256
+  e5c2a59460dbea07fc5a72c4b8b8ae3524add89df4ce458b6d31a1007811a1b5
+  (smaller than the old 22216704: non-fw files now decmpfs-compressed,
+  fw plain).
+- Kernel rebuilt exit 0 (env.sh xnumake replica, BUILD_LTO=0,
+  XNU_CLANG_DIR /usr/lib/llvm-23/bin; first attempt failed on
+  hakios_gpu_unmap return value, fixed to return true as ios-hyper;
+  adreno_gen8.o/drivers.o etc recompiled, Mach-O arm64, 20080032
+  bytes, sha256
+  413d1634fc18b149bdd938aab9153ebeca9abdc23a7eb3159622e975acea500b;
+  strings prove 22 gate v98 lines, 0 gate v97, dgpu default-on /
+  AN INDIRECT BUFFER RAN / THE GPU STAYS ON / gen80200 names;
+  disassembly: hakios_drivers_init calls hakios_adreno_init then
+  hakios_gen8_init, and gen8 init parses gpu8/gpu then
+  hakios_board_has(0x80000000); build log v98-build.log).
+- Package infiniti-ramboot-probe-v98-patch-PRIVATE.zip (13868742
+  bytes, sha256
+  73618501af3ec72183e1d7a574a5742de9e6355989eb65f2ef43a40225d0ccc4);
+  apply script hash-verifies every pre-existing file including the
+  9 system chunks and bootargs (337 bytes), hakios-small.apfs moved
+  to replaceable (old + new hash), replaceable hashes now include
+  the v97 kernel/probe.ps1/SHA256SUMS, replaces kernel/probe.ps1/
+  SHA256SUMS.txt/hakios-small.apfs, refuses on any mismatch, prints
+  "Patch applied OK: folder is now v98"; SHA256SUMS 19 entries
+  verified (only kernel/probe.ps1/hakios-small.apfs lines changed
+  from v97; board.dts against the v77 patch copy, the rest against
+  the local v76-full folder), zip integrity + extraction hashes
+  verified (extracted tree identical), apply-script hashes dry-checked
+  against actual v97/v98 files.
+- Screen expectation: Home Screen + touch most likely if the GPU
+  phases pass and the boot wins the race; a phase hang means
+  logo/black screen (last dgpu line names the phase); icons still
+  slow/software, sound grey, Wi-Fi/Bluetooth still off, volume HUD
+  may still not show, spinner may still come (push_surface assertion,
+  userspace libhakios) - not guaranteed, spinner not claimed fixed.
+  Proof: gate v98 lines, dgpu phase 1..6 done, AN INDIRECT BUFFER
+  RAN, dgpu THE GPU STAYS ON, PRESSED per key, gate v98 queue
+  counters, posted, swapsShown. Device result pending; no flash/wipe.
+- GitHub: not updated - GPU not proven on device yet, not a proven
+  big change.
+
+## Probe v98 result + v99 push_surface assert patch (2026-12-22)
+- v98 on device: GPU gen8 phase 1..6 pass, AN INDIRECT BUFFER RAN,
+  THE GPU STAYS ON, Home/touch/Settings reached (capture 10/20,
+  swapsShown 3903, panel 120 Hz, touch reports 223/posted 168), but
+  going Settings -> Home backboardd[37] Assertion failed push_surface
+  ogl-context.cpp:1309, signal 6, SpringBoard SIGKILLed, spinner
+  stayed for good. Same assertion v94 2nd boot and v97. push_surface
+  is CA::OGL::Context::push_surface (QuartzCore 0x18434f83c); it
+  asserts when the surface is not in the context's tracked list.
+  ios-hyper has no fix for this; the GPU staying on did not fix it.
+- v99 (small hash-verified patch into v76-full at v98, kernel +
+  probe.ps1 banner v99 + SHA256SUMS + hakios-small.apfs, bootargs
+  337 bytes unchanged, RAM-only, no auto reboot, flash/wipe none;
+  lock/Home/touch/buttons, gen8 GPU default-on, surface retry and
+  action single-press HOME unchanged): libhakios rebuilt on the v70
+  path (sunfish inject.c + fix10 inject.c.patch + inject-v70.patch)
+  plus inject-v99.patch (v99-libhakios/, build-libhakios-v99.sh) --
+  in backboardd's constructor, warmup_off_the_main_thread pattern:
+  QuartzCore 0x18434f8f8, only if the word there is exactly
+  0xb4000a88 (cbz guarding the assert) it becomes nop 0xd503201f
+  (slide + cache range check, vm_protect READ|WRITE|COPY, write,
+  icache flush via the existing vsync27_icache_flush --
+  __builtin___clear_cache does not link on Darwin arm64e, undefined
+  ___clear_cache -- restore READ|EXECUTE); word mismatch = left
+  alone. gate99 log either way (nop'd / left alone with reason), so a
+  missing gate99 line means the fix never ran. Dylib 146336 bytes,
+  sha256 dd5c00fabb52be8419ac7441d8bb0e32703905218a7b5774b468787bc204669e
+  (__TEXT crossed a 16 KB page boundary, +635 bytes of content);
+  disassembly proves the 0xb4000a88 compare, vm_protect prot 0x13
+  (READ|WRITE|COPY) and the 0xd503201f store.
+- Small image rebuilt losslessly: extracted v98 hakios-small.apfs
+  (sha256 e5c2a59460dbea07fc5a72c4b8b8ae3524add89df4ce458b6d31a1007811a1b5,
+  volume hakios, manifest of mode/uid/gid, root 042705 -- extract
+  root under /tmp, the workspace fs strips setgid), replaced only
+  lib/libhakios.dylib, rebuilt with mkapfs.py -z --plain fw,
+  re-extracted and hash-compared: 189 files, only libhakios changed,
+  mode/uid/gid/symlink/root identical, census clean (276 entries,
+  checksums 0 bad, apfs.py info volume hakios). New hakios-small.apfs
+  16535552 bytes, sha256
+  3ba16296a1363bcc22e3d7c3f0025d3173dab8882c637ccc63fe11ebf91abef6.
+- Kernel: gate v98 -> v99 name/string only (drivers.c
+  gate_v99_report, buttons.c, input.c, adreno_gen8.c,
+  MiniIOSurface.cpp; gate v95 historical lines kept; drivers.c
+  surface line now records the v98 result above). Rebuilt exit 0
+  (env.sh xnumake replica, BUILD_LTO=0, XNU_CLANG_DIR
+  /usr/lib/llvm-23/bin, WIFI_OBJECT empty -- no ath11k.o;
+  MiniIOSurface.cpo/input.o/drivers.o/buttons.o/adreno_gen8.o
+  recompiled, Mach-O arm64, 20080032 bytes, sha256
+  d86241a69477780e128ee5431ac3fe780661178e321e7428b473f19699d66d6c;
+  strings prove 22 gate v99 lines, 0 gate v98; build log
+  v99-build.log).
+- Package infiniti-ramboot-probe-v99-patch-PRIVATE.zip (13869560
+  bytes, sha256
+  caec1cdf60aab06f75956798fb57a802c774348b9aefd63da96365a228933115);
+  apply script hash-verifies every pre-existing file including the
+  9 system chunks and bootargs (337 bytes), replaceable hashes now
+  prepend the v98 kernel/probe.ps1/SHA256SUMS/hakios-small.apfs
+  (old lists kept), replaces kernel/probe.ps1/SHA256SUMS.txt/
+  hakios-small.apfs, refuses on any mismatch, prints "Patch applied
+  OK: folder is now v99"; probe.ps1 banner v99 with UTF-8 BOM
+  (bug/change/screen/proof). SHA256SUMS 19 entries verified 19/19
+  (only kernel/probe.ps1/hakios-small.apfs lines changed from v98;
+  board.dts against the v77 patch copy, the rest against the local
+  v76-full folder), zip integrity + extraction verified (extracted
+  tree identical), apply-script hashes dry-checked against actual
+  v98/v99 files (final folder would pass SHA256SUMS 19/19).
+- Screen expectation: Home Screen + touch most likely if the boot
+  wins the race; Settings -> Home may now stay without the spinner
+  if the nop works -- not guaranteed; if gate99 says left alone, the
+  spinner will most likely come again. Icons still slow/software,
+  sound grey, Wi-Fi/Bluetooth still off, 120 Hz. Proof: gate99
+  push_surface assert line, gate v99 lines, dgpu phase 1..6,
+  AN INDIRECT BUFFER RAN, THE GPU STAYS ON, PRESSED per key, posted,
+  swapsShown, Settings -> Home repeated. Device result pending;
+  no flash/wipe.
+- GitHub: not updated - not a proven big change yet.
+
+## Probe v99 result + v100 live FPS overlay + battery patch (2026-12-22)
+- v99 on device (owner report + logs probe-log-9cc900c4.txt capture 20/20
+  banner v99 + log-10a7b897.txt): About page does not open; GPU seems to
+  work ~1 s at times, perceived 25-30 fps, live FPS wanted;
+  battery/sound/Wi-Fi/Bluetooth dead. Log: gate99 push_surface assert
+  nop'd at 0x18434f8f8, no push_surface assertion, swapsShown 14040
+  (fb-state #20), panel 120 Hz (periodUs 8295), touch reports
+  2233/posted 1811, SpringBoard[32] alive to the end (wait-state),
+  surface retry OK several times. fps: lines read ~60.2/s (swap rate,
+  CA_ALWAYS_RENDER) with dips to 12; dgpu governor worked 0 ms every
+  30 s, metalDevice=nil, no GPU draws -- GPU stays on but UI is
+  software-rendered. Preferences died signal 6: uncaught
+  NSInternalInconsistencyException ML3Database _MLDatabaseProperties
+  no such table (About path). Battery SOC=-1.
+- v100 (small hash-verified patch into v76-full at v99, kernel +
+  probe.ps1 banner v100 + SHA256SUMS only, hakios-small.apfs unchanged
+  from v99, bootargs 337 bytes unchanged, RAM-only, no auto reboot,
+  flash/wipe none; lock/Home/touch/buttons, gen8 GPU default-on,
+  metal 0, surface retry, action single-press HOME unchanged):
+  (1) live FPS overlay in MiniIOMobileFramebuffer -- sampled hash of
+  the bottom layer each swap counts distinct frames; overlay top-left
+  under the status bar shows FPS <distinct>/<swap> for the last
+  completed second, drawn into the panel buffer after each frame copy
+  (next frame overwrites; first second 0/0). (2) battery: ios-hyper
+  vbat.c/vbat_core.h imported (popsicle SM8850; OnePlus DTB
+  vadc@9000, vbat_sns reg 0x278f, iin 0x2717 match) -- PMK8850 ADC
+  voltage -> SOC estimate on a Li-ion curve (4.45 V full, not a fuel
+  gauge, temperature not measured), reported every 10 s via
+  hakios_battery_report; spmi.h hakios_spmi_map_bus1 + board.h
+  cnfg_bus1 + infiniti row 0x0c43b000; default-on infiniti only
+  (vbat=0 disables; other boards keep the boot-arg gate); if the ADC
+  channel owner is not us it logs and stops, no fake level.
+  Wi-Fi (Peach/ath12k object + firmware), Bluetooth (gngbtfw20/
+  gngbtnv20 firmware not in extract, needs phone pull), audio
+  (sm8850_dsp + ACDB + NXP TFA98xx amp, not CS35L43) remain honest
+  gates, no fake enable. Gate strings v99 -> v100.
+- Kernel rebuilt exit 0 (env.sh xnumake replica, BUILD_LTO=0,
+  XNU_CLANG_DIR /usr/lib/llvm-23/bin, WIFI_OBJECT empty;
+  MiniIOMobileFramebuffer.cpo/MiniIOSurface.cpo/input.o/drivers.o/
+  buttons.o/adreno_gen8.o/vbat.o recompiled, Mach-O arm64, 20080688
+  bytes, sha256
+  6dcdfa0501e74467c218cdc915503f96a56ae116a4a48668789b461895e2817d;
+  strings prove gate v100 lines, 0 gate v99, vbat: lines; build log
+  v100-build.log). Package
+  infiniti-ramboot-probe-v100-patch-PRIVATE.zip (7462457 bytes, sha256
+  7abe37473b40a4c4158f4ff50383eb9bd7162adff8f1937e415d05445468d9b9);
+  apply script hash-verifies every pre-existing file including the
+  9 system chunks, hakios-small.apfs (v99 hash, unchanged) and
+  bootargs (337 bytes), replaceable hashes prepend v99
+  kernel/probe.ps1/SHA256SUMS, replaces only kernel/probe.ps1/
+  SHA256SUMS.txt, refuses on any mismatch, prints "Patch applied OK:
+  folder is now v100"; SHA256SUMS 19 entries verified (17 against
+  local v76-full + patch, board.dts against v77 copy, hakios-small
+  against v99 copy), zip integrity verified.
+- Screen expectation: Home Screen + touch + FPS overlay top-left most
+  likely; battery icon/% may show if the ADC channel is ours (else
+  log names the owner, no fake %); icons still slow/software, sound
+  grey, Wi-Fi/Bluetooth off, About may still crash, 120 Hz -- not
+  guaranteed. Proof: overlay photo/video, gate v100 lines, vbat:
+  mV smoothed % shown, fps: lines, swapsShown, PRESSED, posted.
+  Device result pending; no flash/wipe.
+- GitHub: not updated - not a proven big change yet.
+
+## Probe v100 result + v101 Preferences ML3 guard patch (2026-12-22)
+- v100 on device: capture 20/20, swapsShown 13688, panel 120 Hz, touch
+  reports 2340/posted 1828, SpringBoard one life crash 0, FPS overlay
+  worked (distinct/swap 0/61, 10/61, 21/33, 5/42, 4/37, 11/46; log fps
+  median 60.2), battery 100 -> 98.2% charging shown. But metal=0 gpu=0,
+  metalDevice=nil, no GPU draws, dgpu worked 0 ms -- UI software-rendered;
+  surface alloc failed 137 times, retry still no memory; Preferences
+  died signal 6: ML3Database _MLDatabaseProperties no such table
+  (About page).
+- GPU chain checked for v101: kernel gen8 + BoardGPU/HakiosGPU +
+  accelerator Metal naming under metal=1 already exist, and
+  system-0.chunk carries the /hakios/lib/HakiosMetal.bundle symlink
+  target string (symlink verified in ios27/image-tree;
+  QuartzCore default.metallib is in mkimage26 KEPT_FILES), but
+  hakios-small has no HakiosMetal.bundle and no
+  libvulkan_freedreno.dylib (189-file manifest), and the local plug-in
+  core is A6XX-only (kChipId 0x06030500). The Adreno 840 path is
+  ios-hyper's Turnip (external/turnip/build.sh, Mesa 85fda3b) +
+  metal2vulkan (external/metal2vulkan/build.sh, Rust 1.99.1 with
+  aarch64-apple-ios) + HakiosMetalCA (darwin/userland/metal27.sh,
+  LLVM 21, Mesa compiler archives), then metal naming + plug-in
+  metal_m2v + backboardd camtl gates. This machine has only llvm-23
+  and Rust 1.100.1 without the iOS target, /tmp is 512 MB tmpfs, so
+  that build was not attempted in v101 and metal was NOT faked on;
+  chain and blockers recorded in v101-gpu-userspace/README.md.
+- v101 (small hash-verified patch into v76-full at v100, kernel +
+  probe.ps1 banner v101 + SHA256SUMS + hakios-small.apfs, bootargs 337
+  bytes unchanged, RAM-only, no auto reboot, flash/wipe none;
+  lock/Home/touch/buttons, gen8 GPU default-on, metal 0, FPS overlay,
+  battery, surface retry, action single-press HOME unchanged):
+  libhakios-nobt.dylib rebuilt (v101-libhakios-nobt/, upstream
+  inject_nobt.c CoreBluetooth behaviour unchanged for chronod, plus
+  gate101 guard; etc/inject.conf sends it into chronod and Preferences,
+  verified inside the small image) -- in the Preferences process only,
+  NSException -raise and +raise:format:/+raise:format:arguments: are
+  swizzled and objc_exception_throw is interposed (__DATA,__interpose,
+  used attribute; section verified in the binary), and an exception
+  whose reason names ML3Database/_MLDatabaseProperties is logged
+  (gate101 swallowed, capped) and returns instead of aborting
+  Settings; every other exception passes through to the real throw/
+  raise. Dylib 67984 bytes, sha256
+  171aac492f8799d273b6319d343a687d8c250172f69731fa5304b3f51a66be14
+  (arm64e, pacstrip + ldid; strings prove gate101 installed/swallowed/
+  NOT-installed lines). No DB seed. Risk stated: swallowing a throw
+  resumes the ML3 caller after the throw site; if it then dereferences
+  what the query would have returned, Preferences may still die,
+  differently -- gate101 lines plus About opening (or the new crash)
+  is the evidence.
+- Small image rebuilt losslessly: extracted v99/v100 hakios-small.apfs
+  (sha256 3ba16296a1363bcc22e3d7c3f0025d3173dab8882c637ccc63fe11ebf91abef6),
+  replaced only lib/libhakios-nobt.dylib, rebuilt with
+  mkapfs.py -z --plain fw, re-extracted and hash-compared: 189 files,
+  only libhakios-nobt changed, mode/uid/gid/symlink/root identical.
+  New hakios-small.apfs 16539648 bytes, sha256
+  6b35a6ac1bd1b7691f4dfd0ea808dddcfd34a8f7399536163d28952cc612a304.
+- Kernel: gate v100 -> v101 name/string only (drivers.c gate_v101_report
+  with v100 result, GPU chain and About gate lines; buttons.c, input.c,
+  adreno_gen8.c, vbat.c, MiniIOSurface.cpp). Rebuilt exit 0 (env.sh
+  xnumake replica, BUILD_LTO=0, XNU_CLANG_DIR /usr/lib/llvm-23/bin,
+  WIFI_OBJECT empty; Mach-O arm64, 20080688 bytes, sha256
+  4ab959954da77145c7eb4480dcad7677f937f62d5064e1c4f66af2fadcd030c1;
+  strings prove 25 gate v101 lines, 0 gate v100; build log
+  v101-build.log).
+- Package infiniti-ramboot-probe-v101-patch-PRIVATE.zip (13878652
+  bytes, sha256
+  98f1cce79988ed79705498e56b68159aa7cd94a6f71bb907b3ad69f886ac5e71);
+  apply script hash-verifies every pre-existing file including the
+  9 system chunks and bootargs (337 bytes), hakios-small.apfs moved to
+  replaceable (v100 hash prepended, old lists kept), replaceable
+  hashes prepend the v100 kernel/probe.ps1/SHA256SUMS, replaces
+  kernel/probe.ps1/SHA256SUMS.txt/hakios-small.apfs, refuses on any
+  mismatch, prints "Patch applied OK: folder is now v101"; probe.ps1
+  banner v101 with UTF-8 BOM (bug/why/change/screen/proof).
+  SHA256SUMS 19 entries verified 19/19 (changed files direct,
+  board.dts against the v77 patch copy, system chunks unchanged from
+  the v100 verified list, rest against local v76-full), zip integrity
+  + extraction verified (extracted tree identical), apply-script
+  replaceable hashes dry-checked against actual v100 files.
+- Screen expectation: Home Screen + touch + FPS overlay most likely;
+  Settings About may now open if the guard swallows the ML3 exception
+  and the caller continues safely -- not guaranteed; icons still
+  slow/software, sound grey, Wi-Fi/Bluetooth still off, GPU/Metal
+  still not on, 120 Hz. Proof: gate101 installed + gate101 swallowed
+  lines, About page photo/video, gate v101 lines, fps:/vbat: lines,
+  swapsShown, PRESSED, posted. Device result pending; no flash/wipe.
+- GitHub: not updated - not a proven big change yet.
+
+## Probe v101 result + v102 HakiosMetal/Turnip Metal patch (2026-12-22)
+- v101 on device: spinner, FPS overlay 0/25, capture 10/20, SpringBoard
+  signal-10 crash-loop, gate101 lines 0 (ML3 guard never reached/proven
+  this boot), metalDevice=nil, backboardd alive. Same shape as the known
+  per-boot SpringBoard signal-10 race; not a proven v101 regression, and
+  the About guard remains unproven. UI still software-rendered.
+- v102 (small hash-verified patch into v76-full at v101, kernel +
+  probe.ps1 banner v102 + SHA256SUMS + hakios-small.apfs, bootargs 337
+  bytes unchanged, RAM-only, no auto reboot, flash/wipe none;
+  lock/Home/touch/buttons, gen8 GPU default-on, FPS overlay, battery,
+  surface retry, action single-press HOME, push_surface nop, ML3 guard
+  unchanged): HakiosMetal bundle built following ios-hyper
+  darwin/userland/metal27.sh by hand (its scripts not run; plan in
+  v102-gpu-userspace/PLUGIN-GATES-PLAN.md, build in v102-hakiosmetal/).
+  DEVIATION: LLVM 23 (/usr/lib/llvm-23/bin, xnu-clang wraps it) instead
+  of ios-hyper's pinned LLVM 21, which is not installed here; ld64.lld
+  also needed an explicit -platform_version ios 16.0 16.5. Mesa 25.0.7
+  compiler archives via mk-mesa.sh IOS_ARCH=arm64 (13 archives, -j2,
+  workspace disk; tar --no-same-owner and the turnip mesa-venv
+  meson 1.12.1/ninja 1.13.2 reused), A6XX core libhakios-metal.a via
+  make ios MESA=1 IOS_ARCH=arm64, final link arm64 + chained fixups
+  (LC_DYLD_CHAINED_FIXUPS present) of HakiosMetalCA.m + ca_paths.c +
+  core + Mesa archives + metal2vulkan frontend.o (1561000, sha256
+  6afa951eed738d3af232254045af3a3faa8e846778c0e75152cc4526709de7f0) +
+  libadreno_metal_bridge.a (140306720, sha256
+  2cbaae82c06987b8646ed7f2fd6b1cb292dc1f2c27eebfaae36a34f2e2b71b68),
+  -dead_strip; header cpu-subtype rewritten to arm64e PAC ABI
+  0x80000002, pacstrip (0 PAC rewrites, 4 hint-space kept), ldid -S
+  (/tmp staging only via ldid-wrap). Bundle HakiosMetal 22887392 bytes,
+  sha256 59a0b9a12a29e4a6e15fd3b77403b270f45ec4525f1c985599d30cd77a933c64
+  (Mach-O arm64e PAC00 bundle, platform ios minos 16.0 sdk 16.5);
+  Info.plist 814 bytes sha256
+  3769fa7fadfa09da5aad20b0e07f09c92fb307fc1630b9dea394c0447f975dea.
+  Turnip libvulkan_freedreno.dylib 17308784 bytes sha256
+  96bdb0674bafea02ad48ce2d794dc324278456a25f8a991105d2611e956833f0
+  (dlopen'd at runtime, not linked). ca-share
+  QuartzCore-default.metallib still absent (optional path, log
+  expected). Plug-in gate: metal_m2v default-on (!metal_m2v=0) with
+  gate v102 metal_m2v default-on / no-metal2vulkan-linked log lines;
+  fallthrough safety kept (failed open -> A6XX core refuses chip
+  0x44050a01 -> nil device -> software road); hm_shown unchanged.
+  camtl gate inert on Darwin 27 (window_server_fixes returns early),
+  not changed.
+- Kernel: publishAccelerator Metal naming default-on on gen8 boards
+  (HAKIOS_HAS_GPU_GEN8 via hakios_board_has, board.h already included):
+  mtl8=0 disables (gate v102 mtl8=0 log), metal=1 keeps the old road,
+  otherwise metal=0 bootarg overridden with gate v102 metal default-on
+  infiniti log and metal=1 for the existing IOAcceleratorES line;
+  properties still set before registerService. Gate strings
+  v101 -> v102 (drivers.c gate_v102_report with v101 result + v102
+  gpu/metal line, buttons.c, input.c, adreno_gen8.c, vbat.c,
+  MiniIOSurface.cpp; gate101 userspace name kept). Rebuilt exit 0
+  (env.sh xnumake replica, BUILD_LTO=0, XNU_CLANG_DIR
+  /usr/lib/llvm-23/bin, WIFI_OBJECT empty, -j2; MiniIOMobileFramebuffer
+  /MiniIOSurface/input/drivers/buttons/vbat/adreno_gen8 recompiled,
+  Mach-O arm64, 20080688 bytes, sha256
+  d04243889bf0197bacf1d07b02257c741e47c00014ab6fcfc0a12a6dfdcb7d28;
+  strings prove 27 gate v102 lines, 0 gate v101, gate v102 metal/mtl8
+  lines; build log v102-build.log).
+- Small image rebuilt losslessly: extracted v101 hakios-small.apfs
+  (sha256 6b35a6ac1bd1b7691f4dfd0ea808dddcfd34a8f7399536163d28952cc612a304;
+  extract root under /tmp as v99/v101, workspace fs strips setgid),
+  added only lib/HakiosMetal.bundle/ (42705 root:root, as
+  HakiosAudio.driver) with HakiosMetal (100775) + Info.plist (100644)
+  and lib/libvulkan_freedreno.dylib (100775), rebuilt with
+  mkapfs.py -z --plain fw, re-extracted and hash-compared: 192 files =
+  old 189 + 3, every old entry hash/mode/uid/gid/symlink/root identical,
+  additions exact (v102-hakiosmetal/make-v102-apfs.py). New
+  hakios-small.apfs 28237824 bytes, sha256
+  f1acc135e1640226fec443ba029d52105bdd71ee8736e7aec6ecc9b2390d2d74.
+- Package infiniti-ramboot-probe-v102-patch-PRIVATE.zip (25231279
+  bytes, sha256
+  f82229e304e2a05e9ab6e6b5f7f9a4206b6b293dc314eedb5a0ed93be1f027cb);
+  apply script hash-verifies every pre-existing file including the
+  9 system chunks and bootargs (337 bytes), replaceable hashes prepend
+  the v101 kernel/probe.ps1/SHA256SUMS/hakios-small.apfs (old lists
+  kept), replaces kernel/probe.ps1/SHA256SUMS.txt/hakios-small.apfs,
+  refuses on any mismatch, prints "Patch applied OK: folder is now
+  v102"; probe.ps1 banner v102 with UTF-8 BOM (bug/why/change/screen/
+  proof, body after banner byte-identical to v101). SHA256SUMS 19
+  entries verified 19/19 (changed files direct, board.dts against the
+  v77 patch copy, rest against local v76-full), zip integrity +
+  extraction hashes verified, apply-script replaceable hashes
+  dry-checked against actual v101 files
+  (v102-hakiosmetal/make-v102-patch.py).
+- Screen expectation: Home Screen + touch most likely if the boot wins
+  the race; icons/animation may now be GPU-drawn (FPS overlay distinct
+  rising, metalDevice non-nil) or the same software UI if the plug-in
+  falls through to nil; measured risk is a half-working device
+  aborting backboardd/SpringBoard (spinner/logo loop) instead of
+  degrading. Sound grey, Wi-Fi/Bluetooth still off, 120 Hz -- not
+  guaranteed. Proof: gate v102 metal default-on + gate v102 metal_m2v
+  default-on lines, IOAcceleratorES metal=1, device: (metal2vulkan
+  over Turnip), metal2vulkan status draws>0, gate62 metalDevice
+  non-nil, dgpu worked >0 ms, FPS distinct, gate v102 lines,
+  swapsShown, PRESSED, posted. Escape: mtl8=0 bootargs edit or the
+  previous patch folder. Device result pending; no flash/wipe.
+- GitHub: not updated - Metal on device not proven yet, not a proven
+  big change.
+
+## Probe v102 result + v103 HM_HIDDEN SpringBoard/iconservicesagent patch (2026-12-22)
+- v102 on device (owner: Apple logo then black screen, FPS overlay 1/2,
+  capture 10/20; logs probe-log-7c2ae407/log-3eec5453 and continuation
+  probe-log-162fedab/log-d7fa9bd3): swapsShown 4, panel 120 Hz, touch
+  reports 3124/posted 2411, metalDevice=NativeBridgeMetalDevice,
+  IOAcceleratorES metal=1, backboardd metal2vulkan draws ran
+  (c3 d3 p57, vk171), chronod/cameracaptured/FitnessWidget shown the
+  device and did not crash. But SpringBoard died signal 6 15 times and
+  iconservicesagent 13 times, every life: MPSDeviceComputePipelineState
+  assertion "metallib not found: default.metallib for identifier
+  com.apple.MetalPerformanceShaders.MPSImage" (14 metallib lines) --
+  the MPS metallibs are left out of this system image, so a process
+  that takes MPS with a device aborts; black screen, no Home Screen.
+  Regression vs v100 (Home/touch/FPS/battery, software UI) caused by
+  showing every process the device (hm_shown default); ios-hyper's own
+  comment in HakiosMetalCA.m names this exact SpringBoard/SiriUICore
+  abort road.
+- v103 (small hash-verified patch into v76-full at v102, kernel +
+  probe.ps1 banner v103 + SHA256SUMS + hakios-small.apfs, bootargs
+  337 bytes unchanged, RAM-only, no auto reboot, flash/wipe none;
+  lock/Home/touch/buttons, gen8 GPU + Metal naming default-on, FPS
+  overlay, battery, surface retry, action single-press HOME,
+  push_surface nop, ML3 guard unchanged): plug-in HM_HIDDEN =
+  "Spotlight,SpringBoard,iconservicesagent" (v103-hakiosmetal/, gate
+  v103 hidden log line when a process is not shown; metal_all=1 still
+  shows every process). Hidden processes take the v100 software road;
+  backboardd keeps the metal2vulkan device for compositing. Bundle
+  rebuilt (build-bundle.sh, LLVM 23 deviation as v102) 22887392 bytes
+  sha256 9eec8fd34a0c5ca997d6e028f62316bf7733c509ec6ca6f0dfc7c9aa3c248b22;
+  strings prove gate v103 hidden/metal_m2v + HM_HIDDEN list. Small
+  image rebuilt losslessly from v102 (make-v103-apfs.py): 192 files,
+  only lib/HakiosMetal.bundle/HakiosMetal changed, mode/uid/gid/
+  symlink/root identical; new hakios-small.apfs 28237824 bytes sha256
+  9aef00761005f293337d37333a26c52fa1fb0bd2dde9a3518e23eb2a7130f457.
+- Kernel: gate v102 -> v103 name/string only (drivers.c gate_v103_report
+  with v102 result + v103 hidden line, buttons.c, input.c,
+  adreno_gen8.c, vbat.c, MiniIOMobileFramebuffer.cpp, MiniIOSurface.cpp;
+  gate101/gate99/gate95 historical names kept). Rebuilt exit 0
+  (v103-build.sh, BUILD_LTO=0, llvm-23, WIFI_OBJECT empty, -j2; Mach-O
+  arm64, 20080688 bytes, sha256
+  f5353fa66ee7fe010edcc5664134d312b3622b84417abe9034449ea1ed4268f5;
+  strings 27 gate v103, 0 gate v102; build log v103-build.log).
+- Package infiniti-ramboot-probe-v103-patch-PRIVATE.zip (25231196
+  bytes, sha256
+  95de060c33f28b0422e28d820a1cb6162e69f5c8cd8a1e097815da1ba8676b86);
+  apply script hash-verifies every pre-existing file including the
+  9 system chunks and bootargs (337 bytes), replaceable hashes prepend
+  the v102 kernel/probe.ps1/SHA256SUMS/hakios-small.apfs (old lists
+  kept), replaces kernel/probe.ps1/SHA256SUMS.txt/hakios-small.apfs,
+  refuses on any mismatch, prints "Patch applied OK: folder is now
+  v103"; probe.ps1 banner v103 with UTF-8 BOM. SHA256SUMS 19/19,
+  zip integrity + extraction hashes verified, replaceable hashes
+  dry-checked against actual v102 files (make-v103-patch.py).
+- Screen expectation: Home Screen + touch most likely if the boot wins
+  the race; compositing may be GPU-drawn (backboardd device, FPS
+  distinct rising, swapsShown rising) or the same software UI; sound
+  grey, Wi-Fi/Bluetooth off, 120 Hz -- not guaranteed. Proof: gate v103
+  hidden lines for SpringBoard + iconservicesagent, gate v103
+  metal/metal_m2v, device: (metal2vulkan over Turnip) in backboardd,
+  draws>0, SpringBoard alive (no signal 6 loop), swapsShown, PRESSED,
+  posted. Device result pending; no flash/wipe.
+- GitHub: not updated - not a proven big change yet (v102 regressed;
+  v103 unproven on device).
+
+## Probe v103 result + v104 HM_HIDDEN WidgetRenderer_Default patch (2026-12-22)
+- v103 boot1 (owner: GPU a bit improved, dock blur, notification bar
+  spinner; capture 9/20, logs probe-log-041b5503/log-6c02fab6):
+  Home/touch reached, swapsShown 4054, panel 120 Hz, touch reports
+  806/posted 628, gate v103 hidden for SpringBoard[32] +
+  iconservicesagent[84/383], backboardd metalDevice=
+  NativeBridgeMetalDevice, m2v draws ran (c4155 d4155), FPS 50-61
+  before the crash. But WidgetRenderer_Default took the device 116
+  times and died signal 6 every time at the same pc/lr right after the
+  device line (device lines: WidgetRenderer 116, FitnessWidget 2,
+  backboardd/cameracaptured/chronod 1 each). Notification swipe-down
+  then killed SpringBoard[32] signal 10 (tid 252, pc-unslid 18c81d8e4),
+  no respawn, spinner at 24 fps with backboardd alive -- display/GPU/
+  backboardd death and push_surface assertion ruled out this boot;
+  whether the widget crash loop caused the SpringBoard death is
+  unproven, exact MPS/metallib cause for WidgetRenderer also unproven
+  in this log (no metallib line for it).
+- v103 boot2 (owner: Apple logo then black screen; capture 12/20 in
+  probe-log-ece076ef, log-e54b827b): swapsShown 4, panel 120 Hz, touch
+  reports 18/posted 4, device lines only backboardd + cameracaptured,
+  gate v103 hidden lines 0, SpringBoard[32] alive but stuck (wait-state
+  cpuMs rising, main wait), dgpu worked 0 ms. Known per-boot stall/race
+  shape; not a proven v103 regression.
+- v104 (small hash-verified patch into v76-full at v103, kernel +
+  probe.ps1 banner v104 + SHA256SUMS + hakios-small.apfs, bootargs
+  337 bytes unchanged, RAM-only, no auto reboot, flash/wipe none;
+  lock/Home/touch/buttons, gen8 GPU + Metal naming default-on, FPS
+  overlay, battery, surface retry, action single-press HOME,
+  push_surface nop, ML3 guard unchanged): plug-in HM_HIDDEN =
+  "Spotlight,SpringBoard,iconservicesagent,WidgetRenderer_Default"
+  (v104-hakiosmetal/, gate v104 hidden log line; HM_HIDDEN now also
+  wins over HM_SHOWN on the metal_all=0 road so hidden processes
+  cannot be resurrected by the shown list; metal_all=1 still shows
+  every process). Widgets take the software road; backboardd keeps
+  the metal2vulkan device for compositing/dock blur. Bundle rebuilt
+  (build-bundle.sh, LLVM 23 deviation as v102/v103) 22887392 bytes
+  sha256 29d849dbfd5ad23bb1c46aaa6e34b3c94c113a892f1ea5fc2fae5272899cd66e;
+  strings prove gate v104 hidden/metal_m2v + HM_HIDDEN list. Small
+  image rebuilt losslessly from v103 (make-v104-apfs.py): 192 files,
+  only lib/HakiosMetal.bundle/HakiosMetal changed, mode/uid/gid/
+  symlink/root identical; new hakios-small.apfs 28237824 bytes sha256
+  3378344357890410d452ffe67b82b98f2fb00f18011cbaa8f76efb8a3d50a5f2.
+- Kernel: gate v103 -> v104 name/string only (drivers.c
+  gate_v104_report with v103 result + v104 hidden line, buttons.c,
+  input.c, adreno_gen8.c, vbat.c, MiniIOMobileFramebuffer.cpp,
+  MiniIOSurface.cpp; gate101/gate99/gate95 historical names kept).
+  Rebuilt exit 0 (v104-build.sh, BUILD_LTO=0, llvm-23, WIFI_OBJECT
+  empty, -j2; Mach-O arm64, 20080688 bytes, sha256
+  2df7956745d2a08b2e7b0d62230ea45d7e2a464a16a51a89fecda6c636dc4266;
+  strings 27 gate v104, 0 gate v103; build log v104-build.log).
+- Package infiniti-ramboot-probe-v104-patch-PRIVATE.zip (25231310
+  bytes, sha256
+  ca3ed2882625a175b3fc60787d9c324574d1fd63c73f03e339c5447e280a8144);
+  apply script hash-verifies every pre-existing file including the
+  9 system chunks and bootargs (337 bytes), replaceable hashes prepend
+  the v103 kernel/probe.ps1/SHA256SUMS/hakios-small.apfs (old lists
+  kept), replaces kernel/probe.ps1/SHA256SUMS.txt/hakios-small.apfs,
+  refuses on any mismatch, prints "Patch applied OK: folder is now
+  v104"; probe.ps1 banner v104 with UTF-8 BOM. SHA256SUMS 19/19,
+  zip integrity + extraction hashes verified, replaceable hashes
+  dry-checked against actual v103 files (make-v104-patch.py).
+- Screen expectation: Home Screen + touch + dock blur most likely if
+  the boot wins the race; widgets software-rendered, notification
+  swipe may stay or the spinner may return (SpringBoard signal-10
+  race not proven fixed); sound grey, Wi-Fi/Bluetooth off, 120 Hz --
+  not guaranteed. Proof: gate v104 hidden lines (SpringBoard,
+  iconservicesagent, WidgetRenderer_Default), no WidgetRenderer_Default
+  device/signal-6 loop, gate v104 metal/metal_m2v, device:
+  (metal2vulkan over Turnip) in backboardd, draws, swapsShown,
+  SpringBoard alive after notification swipe, PRESSED, posted.
+  Device result pending; no flash/wipe.
+- GitHub: not updated - not a proven big change yet (v104 unproven
+  on device).
+
+## Probe v104 result + v105 restricted Metal default patch (2026-12-22)
+- v104 on device (owner: lockscreen unlock spinner stuck; capture 7/20,
+  logs probe-log-04a94904/log-fdbb8b60): swapsShown 2338, panel 120 Hz,
+  touch reports 49/posted 38, WidgetRenderer_Default hidden once then
+  runningboardd SIGKILL (signal-6 loop cured), backboardd device/draws
+  ran, but SpringBoard[32] signal 10 at unlock (pc-unslid 18a47c26c)
+  and 8 respawns signal 10 at same early pc-unslid 19f0fe72c. Only
+  backboardd/cameracaptured/chronod/FitnessWidget took the device.
+- v105 (small hash-verified patch into v76-full at v104, kernel +
+  probe.ps1 banner v105 + SHA256SUMS + hakios-small.apfs, bootargs 337
+  bytes unchanged, RAM-only, no auto reboot, flash/wipe none; baseline
+  lock/Home/touch/buttons, gen8 GPU, Metal naming, FPS, battery,
+  surface retry, action single-press, push_surface nop, ML3 guard
+  unchanged): HakiosMetal restricted road is default (ios-hyper
+  metal_all=0 road: window server + HM_SHOWN minus HM_HIDDEN +
+  non-Apple apps; metal_all=1 escape), gate v105 hidden/metal_m2v.
+  Bundle 22887296 bytes sha256
+  cae38d5ec876835c4497c01589e429d6cbf9c5d712a1842a1ae2759ae10fab87;
+  small image 28237824 bytes sha256
+  a8c84c2ae8769a7449f799bea7786263e6a11842e90ad337377de9d5d428c1c7
+  (192 files, only HakiosMetal changed, lossless verified). Kernel
+  gate v104->v105 only, 20080688 bytes sha256
+  01e63f5a8ddc277dab168b6d60ad4ddb8862fca28fde0ddf5b5f2b7d60f4ab20,
+  build exit 0, strings 27 gate v105 / 0 gate v104, log v105-build.log.
+- Package infiniti-ramboot-probe-v105-patch-PRIVATE.zip (25230081
+  bytes, sha256
+  e50778f8e6384accc7a5e99dbb3d5d050fc1b1a2414053ba65af0ea02ceda164);
+  SHA256SUMS 19/19, zip integrity + extraction verified, replaceable
+  v104 hashes dry-checked. Screen: Home + touch + dock blur most
+  likely if race won; spinner/black may return, cure unproven.
+  Sound grey, Wi-Fi/Bluetooth off, 120 Hz. Proof: gate v105 hidden,
+  only backboardd device line, draws, swapsShown, SpringBoard alive
+  after unlock. Device result pending; no flash/wipe.
+- GitHub: not updated - not a proven big change yet.
+
+## Probe v105 result + v106 iconpool patch (2026-12-22)
+- v105 on device (owner: lockscreen -> spinner; capture 12/20,
+  log-818a0918): swapsShown 4753, restricted road worked -- only
+  backboardd shown the Metal device, gate v105 hidden for SpringBoard/
+  iconservicesagent/WidgetRenderer_Default/chronod/cameracaptured/
+  FitnessWidget -- but SpringBoard died signal 10 in 14 lives at
+  CoreGraphics ERROR_CGRenderingBufferProvider_BufferIsNotBigEnough
+  (pc-unslid 0x183b1c0d0), caller -[UIImage
+  sbf_memoryMappedImageWithPool:] IMP unslid 0x1bc1da7d8, 128 KiB icon
+  pool last byte fault KERN_MEMORY_ERROR, wired ~5.2 GB, free ~30 MB.
+  Caller has a nil fallback.
+- v106 (small hash-verified patch into v76-full at v105, kernel +
+  probe.ps1 banner v106 + SHA256SUMS + hakios-small.apfs, bootargs 337
+  bytes unchanged, RAM-only, no auto reboot, flash/wipe none; baseline
+  lock/Home/touch/buttons, gen8 GPU, restricted Metal default, FPS,
+  battery, surface retry, action single-press, push_surface nop, ML3
+  guard unchanged): new standalone lib/libhakios-iconpool.dylib
+  (v106-hakiosmetal/inject_iconpool-v106.c, arm64e, pacstrip, ldid -S,
+  install_name /hakios/lib/libhakios-iconpool.dylib, 51328 bytes
+  sha256 d266f9f51b73753a18219d5e677ccff0f54089d1fbb9b93263bd4df5b1cedd32;
+  strings + disassembly verified: exact IMP-unslid compare
+  0x1bc1da7d8 via dladdr + dyld image slide, refuse returns nil).
+  Constructor SpringBoard only; installs only if UIImage
+  sbf_memoryMappedImageWithPool: exists, returns object, IMP-slide ==
+  0x1bc1da7d8, else "gate v106 iconpool: left alone ..." and nothing
+  touched; installed/refused log lines via /dev/console. etc/inject.conf
+  gains exactly one appended line "/hakios/lib/libhakios-iconpool.dylib
+  SpringBoard" (existing lines byte-exact). HakiosMetal bundle gate
+  v105 -> v106 rename only (plugin copy, 3 gate strings), rebuilt
+  22887296 bytes sha256
+  04af0ed7981e996fd74456f0db1a29f23bdc4b2ca08bf8c7abe2243250c77bfe,
+  strings 3 gate v106 / 0 gate v105. Small image 28246016 bytes sha256
+  99c0f93b35de44d308c910f702e5c546cf3fc47cd3664441a2d9d5265ff88ff4
+  (193 files = 192+1, only HakiosMetal + inject.conf changed, iconpool
+  added mode 100775 uid/gid 0, mode/uid/gid/symlink/root identical
+  otherwise, lossless verified, make-v106-apfs.py).
+- Kernel: gate v105 -> v106 strings in drivers.c/buttons.c/input.c/
+  adreno_gen8.c/vbat.c/MiniIOMobileFramebuffer.cpp/MiniIOSurface.cpp,
+  drivers.c gate report extended with v105 result + v106 iconpool line
+  (inside the existing springboard-crash string). Rebuilt exit 0
+  (v106-build.sh, log v106-build.log; Mach-O arm64, 20097072 bytes,
+  sha256 a6210411ad5f2d7ccd68b3bace9ed08697a823172814270e51ab9e20f3d20778;
+  strings 27 gate v106, 0 gate v105).
+- Package infiniti-ramboot-probe-v106-patch-PRIVATE.zip (25235068
+  bytes, sha256
+  200bd2c95efc7ce0fee1f099cd6091c6c248bd2fa54aa843dcfd80accef6706c);
+  SHA256SUMS 19/19, zip integrity + extraction verified, replaceable
+  v105 hashes dry-checked, apply hash-verifies incl 9 chunks +
+  bootargs 337, prints "Patch applied OK: folder is now v106", banner
+  v106, RAM-only, no auto reboot (make-v106-patch.py).
+- Screen expectation: lock -> Home + touch + dock blur most likely if
+  gate v106 iconpool installed + refused and the race is won; icons may
+  be blank/slow on the non-pooled road, spinner/black may return if
+  left alone or a widget signal-10 continues; sound grey,
+  Wi-Fi/Bluetooth off, 120 Hz -- not guaranteed. Proof: gate v106
+  iconpool installed + refused (or left alone + reason), gate v106
+  hidden, only backboardd device line, draws, swapsShown, SpringBoard
+  alive after unlock, PRESSED, posted. Device result pending; no
+  flash/wipe.
+- GitHub: not updated - not a proven big change yet.
+
+## Probe v106 result + v107 120 Hz publish / GPU floor / ringer guard patch (2026-12-22)
+- v106 on device (owner: FPS max 61/61, About opens, UI not fully
+  optimised, sound absent, Wi-Fi/Bluetooth broken, notification +
+  blur present but blur not perfect everywhere, ring button in
+  notification/control centre -> spinner; capture 20/20, logs
+  probe-log-1e8509dd/log-88fb789a): swapsShown 13796, panel 120 Hz
+  (periodUs ~8296), touch reports 2078/posted 1454, iconpool
+  installed+refused, only backboardd shown Metal device, m2v draws
+  ran, buttons volume up/down + action + power PRESSED proven.
+  Ring death proven in log: tap gesture 120 at 26499,25744, then
+  SpringBoard[32] signal 10, faulting tid 3634 in _strcspn
+  pc-unslid 0x187ea2c90 far 0x2416d03d6 under os_log
+  (_os_log_fmt_compose) from ___58-[SBRingerControl
+  _avsc_setRingerMuted:reason:clientType:]_block_invoke frame
+  unslid 0x22758c42c (symbolicated in 27.2 dyld cache with ipsw
+  a2s): bad C-string pointer in ringer os_log, no audio route.
+  UI cap proven: fb-state refreshHz 60 every capture,
+  vsyncDelivered +904/15 s (~60/s) vs panelHz 120; GPU gov mostly
+  422 MHz floor. Blur imperfect: SpringBoard/iconservicesagent/
+  WidgetRenderer hidden from Metal (MPS metallib missing, v102
+  abort proof), only backboardd composites on GPU.
+- v107 (small hash-verified patch into v76-full at v106, kernel +
+  probe.ps1 banner v107 + SHA256SUMS + hakios-small.apfs, bootargs
+  337 bytes unchanged, RAM-only, no auto reboot, flash/wipe none;
+  baseline lock/Home/touch/buttons, gen8 GPU, restricted Metal,
+  iconpool, FPS, battery, surface retry, action single-press,
+  push_surface nop, ML3 guard unchanged): (1) MiniIOMobileFramebuffer
+  refreshHz() publishes 120 Hz mode+vsync on gen8 boards
+  (fb_hz=N wins, fb_hz=60 escape; gate v107 display published
+  refresh line; mode/intervals/armVSync all read the one value).
+  (2) GPU governor drawing floor GOV_LEAST 422->578 MHz, rest 222.
+  (3) SpringBoard dylib (libhakios-iconpool, 51344 bytes sha256
+  91f6a05216af050306b0d15138f4060e7a1ebffda843fd86e926c549119336bc)
+  also refuses -[SBRingerControl
+  _avsc_setRingerMuted:reason:clientType:] if class/method exist
+  and type encoding returns void (gate v107 ringer
+  installed/refused, else left alone + reason; ring toggle inert,
+  sound still broken, no fake audio enable). Small image
+  28246016 bytes sha256
+  9f913c6cb640fe1a8a19972647b5cb2e18035f6a3ffd34e59b3eb37f299d330a
+  (193 files, only HakiosMetal bundle + iconpool dylib changed,
+  lossless verified). Kernel 20113496 bytes sha256
+  b6915f22f05a54909586afca0f9a6d38dbb7fbb418d5a73186939ea9077305bf,
+  build exit 0, strings 28 gate v107 / 0 gate v106, v107-build.log.
+- 165 Hz / fully GPU (owner asked): NOT fake-enabled. Panel scan
+  measured 120 Hz and kernel has no DSI panel mode switch, so
+  publishing 165 would lie; gate v107 display line records this,
+  next step is DSI/AD296 165 Hz timing switch, then fb_hz follows
+  measured scan. Fully-GPU UI needs MPS metallib
+  (com.apple.MetalPerformanceShaders.MPSImage) in system image so
+  SpringBoard/iconservicesagent/WidgetRenderer can be shown the
+  device; until then backboardd GPU compositing only, vibrant
+  blur plain. Wi-Fi/Bluetooth/sound unchanged.
+- Package infiniti-ramboot-probe-v107-patch-PRIVATE.zip (25237644
+  bytes, sha256
+  ab7916a3243cc0e2431cca8f2466d297cbcf98181e522659a0e559150ebcd3f0);
+  SHA256SUMS 19/19, zip integrity + extraction verified,
+  replaceable v106 hashes dry-checked, apply hash-verifies incl
+  9 chunks + bootargs 337, prints "Patch applied OK: folder is
+  now v107", banner v107, RAM-only, no auto reboot.
+- Screen expectation: lock -> Home + touch + blur most likely,
+  swipe smoother, FPS distinct/swap may pass 61, ring button
+  inert instead of spinner; spinner/black may return, not
+  guaranteed. Sound grey, Wi-Fi/Bluetooth off, 120 Hz (not 165).
+  Proof: gate v107 display published refresh 120, fb-state
+  refreshHz 120, vsyncDelivered ~1800/15 s, dgpu gov at least
+  578 while drawing, gate v107 ringer installed + refused after
+  ring tap with SpringBoard alive, gate v107 hidden/iconpool,
+  swapsShown, PRESSED, posted. Device result pending; no
+  flash/wipe.
+- GitHub: not updated - v106 Home/About/notification/blur is
+  incremental on the already-published Home Screen state and
+  v107 unproven on device; push only on a proven big change.
+
+## Probe v107 result + v108 60 Hz revert patch (2026-12-22)
+- v107 on device (owner: FPS max 21/21, lock/Home Screen never
+  appeared, only battery icon + gesture bar, rest black; capture
+  20/20, logs probe-log-5be6fe77/log-467db18f): swapsShown 3142
+  (v106: 13796), refreshHz 120 + vsyncDelivered 22489 (~120/s) +
+  panelHz 120 periodUs 8296 -- the 120 Hz publish itself worked --
+  but the third full-screen IOSurface alloc failed from the start
+  and never recovered: 2673 alloc-fail lines (surfaces 3-4, 17 MB,
+  kept pieces 0 to evict, retry still no memory), metal2vulkan
+  draws stopped at c26/d26 (v106 c15097), frame timing 20/s with
+  37.5 ms GPU fence wait, old surface presented (battery icon +
+  gesture bar). SpringBoard[32]/backboardd[37] one life each, no
+  crash; touch reports 2812/posted 1934; ringer guard left alone
+  (SBRingerControl method not found at constructor time, inert);
+  GPU floor 578 never engaged (no drawing work). Memory pressure
+  chronic as v106 (free ~30 MB, wired ~5.2 GB); at 120 Hz the
+  in-flight surface request landed before any kept piece existed.
+  Log buffer filled by the fail storm (capture 13-20 same size).
+- v108 (small hash-verified patch into v76-full at v107, kernel +
+  probe.ps1 banner v108 + SHA256SUMS + hakios-small.apfs, bootargs
+  337 bytes unchanged, RAM-only, no auto reboot, flash/wipe none;
+  baseline lock/Home/touch/buttons, gen8 GPU, restricted Metal,
+  iconpool, FPS, battery, surface retry, action single-press,
+  push_surface nop, ML3 guard unchanged): (1) refreshHz() default
+  back to 60 Hz (v106 road; fb_hz=N wins, fb_hz=120 escape kept
+  for a later test once a full-screen surface is reserved before
+  the memory collapse). (2) Surface alloc-fail log lines
+  rate-limited (first 5, then every 500th with count; log-only).
+  (3) GPU governor floor 578 MHz + ringer guard kept (both inert
+  in v107, first real test now). Bundle 22887296 bytes sha256
+  fce30c3b90ea94a778fc7fc29c9d21fbf747054c672a0d48dbb41f0480f95037,
+  iconpool 51344 bytes sha256
+  3cd545b2306371e24ae44b2c88428afa50b596929d5dfee9b3163353eb421a16,
+  gate v108 rename only. Small image 28246016 bytes sha256
+  80bac07283c0f03d1219f3626abe11c91bfe429ba48e61dbd36f213cf1fa613f
+  (193 files, only bundle + iconpool changed, lossless verified).
+  Kernel 20113536 bytes sha256
+  74fdfef79f34c263612702b55ad36802326e33eb24cad8cb164b540594d822c8,
+  build exit 0, strings 28 gate v108 / 0 gate v107, v108-build.log.
+- Package infiniti-ramboot-probe-v108-patch-PRIVATE.zip (25238010
+  bytes, sha256
+  dc53f6e77d96f4d3f263d86b3e3da78082c20640f27dd6ff5a68206389ce28ac);
+  SHA256SUMS 19/19, zip integrity + extraction verified,
+  replaceable v107 hashes dry-checked, apply hash-verifies incl
+  9 chunks + bootargs 337, prints "Patch applied OK: folder is
+  now v108", banner v108, RAM-only, no auto reboot.
+- Screen expectation: lock -> Home + touch + blur most likely
+  (v106 road), FPS overlay to ~61/61, ring button may still
+  spinner (guard inert in v107, method lookup timing unfixed);
+  spinner/black may return, not guaranteed. Sound grey,
+  Wi-Fi/Bluetooth off, panel 120 Hz, UI clock 60 Hz. Proof:
+  gate v108 display published refresh 60, fb-state refreshHz 60
+  + panelHz 120, swapsShown back in v106 range, gate v108
+  hidden/iconpool, only backboardd device, draws, dgpu gov at
+  least 578 while drawing, PRESSED, posted. Device result
+  pending; no flash/wipe.
+- GitHub: not updated - v108 is a revert of an unproven change,
+  not a proven big change; push only on a proven big change.
+
+## Probe v108 not run + v109 re-issue patch (2026-12-22)
+- v108 on device: NOT RUN. Owner reported lockscreen unlock ->
+  spinner, capture 7/20, logs probe-log-41cd0162/log-c6ef162f, but
+  probe banner is v107, all gate lines v107, refreshHz 120,
+  swapsShown 2168 at capture 7 -- folder was still at v107, the
+  v108 60 Hz revert was never applied. In that v107 boot SpringBoard
+  died signal 10 at the unlock swipe (gesture swipe-up posted, then
+  SpringBoard[178] signal 10); earlier lives 32/149 also signal 10.
+- v109 (small hash-verified patch into v76-full at v107 or v108,
+  kernel + probe.ps1 banner v109 + SHA256SUMS + hakios-small.apfs,
+  bootargs 337 bytes unchanged, RAM-only, no auto reboot, flash/wipe
+  none; baseline unchanged): same content as v108 (published refresh
+  60 Hz default, fb_hz=120 escape, surface alloc-fail log rate-limit,
+  GPU floor 578 MHz + ringer guard kept), gate/banner renamed v109.
+  Apply replaceable hashes prepend v108, v107 and older retained, so
+  a folder still at v107 applies directly; instructions say do not
+  run 1-probe.cmd unless "Patch applied OK: folder is now v109".
+  Bundle 22887296 bytes sha256
+  a910f63d0484f283d885c01d6f43acc85fb1e12f83e099253b967ca18f954ef2,
+  iconpool 51344 bytes sha256
+  4c018d117773effeebd21bbd889cb43d8979d0a9600075369b5f107bc38991cd,
+  gate v109 rename only. Small image 28246016 bytes sha256
+  5cc50d81c0e1b9ad375a4daffe4e1b2a67f9564d651a767ef7ba2bf4d7b8534f
+  (193 files, only bundle + iconpool changed, lossless verified).
+  Kernel 20113536 bytes sha256
+  6a85f992f75d8dfa840f73a5606bb9675422afa2856b429f29e044ae47d50ef8,
+  build exit 0, strings 28 gate v109 / 0 gate v108, v109-build.log.
+- Package infiniti-ramboot-probe-v109-patch-PRIVATE.zip (25237559
+  bytes, sha256
+  81d51f64a9bf737d45e4dd2088c9be6e71d96b5f5d22a6a87b348186af257862);
+  SHA256SUMS 19/19, zip integrity + extraction verified, replaceable
+  v108 hashes dry-checked, apply hash-verifies incl 9 chunks +
+  bootargs 337, banner v109, RAM-only, no auto reboot.
+- Screen expectation: lock -> Home + touch + blur most likely
+  (v106 road), FPS ~61/61; spinner/black may return, not
+  guaranteed. Sound grey, Wi-Fi/Bluetooth off, panel 120 Hz, UI
+  clock 60 Hz. Proof: banner v109, gate v109 display published
+  refresh 60, fb-state refreshHz 60 + panelHz 120, swapsShown,
+  gate v109 hidden/iconpool, only backboardd device, draws, PRESSED.
+  Device result pending; no flash/wipe.
+- GitHub: not updated - re-issue of unproven v108, not a proven big
+  change; push only on a proven big change.
+
+## Probe v109 result + v110 surface reserve patch (2026-12-22)
+- v109 on device (owner: Apple logo stuck, power pressed twice ->
+  lockscreen, clock blinking, FPS max 21/21; capture 20/20, logs
+  probe-log-27ff3545/log-4cea082a): banner/gate v109, refreshHz 60
+  every capture, panelHz 120 -- the 60 Hz revert DID run -- yet
+  swapsShown only 3538 (v106: 13796), flat 20 swaps/s, fps lines
+  20-21/s, full-screen surface alloc failing from the start
+  (fail #10500, surfaces 3-4, 17 MB, kept pieces 0), dgpu worked
+  ~0 ms, layers/dispPower toggling (clock blink), freeMB 25-101.
+  SpringBoard windows 14, iconpool installed+refused, only
+  backboardd shown the Metal device, ringer guard left alone.
+  Conclusion: the v107 regression was NOT the 120 Hz publish
+  alone; the third full-screen surface never lands under the
+  chronic memory pressure and compositing presents the old
+  surface at 20 fps.
+- v110 (small hash-verified patch into v76-full at v109, kernel +
+  probe.ps1 banner v110 + SHA256SUMS + hakios-small.apfs, bootargs
+  337 bytes unchanged, RAM-only, no auto reboot, flash/wipe none;
+  baseline lock/Home/touch/buttons, gen8 GPU, restricted Metal,
+  iconpool, FPS, battery, surface retry, action single-press,
+  push_surface nop, ML3 guard unchanged): (1) surface reserve in
+  MiniIOSurface surfaceMemory() -- on the first fresh big-surface
+  allocs, while memory is plentiful, up to 2 extra same-size
+  pieces are allocated into the kept pool, clear and ready
+  (gate v110 reserve line, bounded 4 tries), so in-flight frames
+  reuse reserved memory instead of failing; (2) GPU governor
+  drawing floor GOV_LEAST back to the proven v106 422 MHz (index
+  5; the v107 578 raise never engaged, gov worked ~0). Refresh
+  stays 60 Hz published (fb_hz=120 escape), ringer guard kept
+  (left alone/inert). Bundle 22887296 bytes sha256
+  222b5ab50af68e98d46cbbca3aa42b5b661fd2332d24fcc48ca1b6c7e1f3d281,
+  iconpool 51344 bytes sha256
+  cf0d7331115614bddcee26541322d53cb5371f4f1ed6ef18ee906cf8672c9030,
+  gate v110 rename only. Small image 28246016 bytes sha256
+  8e32eaec99fa82463a500d118dbdcc7695868868f44684e28e5aa22b7397ba10
+  (193 files, only bundle + iconpool changed, lossless verified).
+  Kernel 20113616 bytes sha256
+  9b4c0d02b14eed94666ecd261be632f7c7b626cc67630ec057e89b06920f0d96,
+  build exit 0, strings 29 gate v110 / 0 gate v109, v110-build.log.
+- Package infiniti-ramboot-probe-v110-patch-PRIVATE.zip (25238634
+  bytes, sha256
+  18ef400b79efdda3f0810198deb83d669ff998d535b236141b9b5eedc7c125fa);
+  SHA256SUMS 19/19, zip integrity + extraction verified,
+  replaceable v109 hashes dry-checked, apply hash-verifies incl
+  9 chunks + bootargs 337, prints "Patch applied OK: folder is
+  now v110", banner v110, RAM-only, no auto reboot.
+- Screen expectation: lock -> Home + touch + blur most likely,
+  FPS overlay back toward ~61/61, clock steady; 20 fps/black may
+  return if the reserve does not land -- not guaranteed. Sound
+  grey, Wi-Fi/Bluetooth off, panel 120 Hz, UI clock 60 Hz.
+  Proof: banner v110, gate v110 reserve kept 2/2, gate v110
+  display published refresh 60, fb-state refreshHz 60 + panelHz
+  120, swapsShown v106 range, surface fail count low, gate v110
+  hidden/iconpool, only backboardd device, draws, PRESSED.
+  Device result pending; no flash/wipe.
+- GitHub: not updated - v110 unproven on device, not a proven big
+  change; push only on a proven big change.
+
+## Probe v110 result (2026-12-22)
+- v110 on device (owner report + logs probe-log-d3b5f297 /
+  log-2cb21012): FPS overlay max 61/61; clock top-left,
+  battery top-right; many widgets white, some loaded with
+  blur; Settings > Sounds & Haptics volume slider moves
+  left/right; ring mode from Notification Center no longer
+  shows the spinner; About page opens; Control Center opens;
+  action-button single press goes directly to the Home
+  Screen; power menu opens with Power+Volume Up and
+  Power+Volume Down.
+- Still broken: Wi-Fi not fixed; Bluetooth Settings does
+  not open and Settings hangs (closing from Recents and
+  reopening recovers); no Camera app; volume panel does
+  not appear on Volume Up/Down alone; sound still broken.
+  Full GPU/UI acceleration and 165 Hz remain unproven.
+  RAM-only; no flash/wipe.
+- GitHub: status/docs updated to v110 at owner request;
+  only safe code/docs published, no firmware/metallib/
+  private package/binary/log.
