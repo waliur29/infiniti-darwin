@@ -3339,3 +3339,195 @@ flashed, wiped or repartitioned.
   first decoded finger, finger DOWN, posted, unlock, swap,
   SpringBoard pid. Device result pending; no flash/wipe.
 - GitHub: not updated - parent handles the push.
+
+## Probe v89 result (2026-12-21)
+- v89 on device: Apple logo stuck, capture 20/20, swapsShown
+  50, SpringBoard 16 lives signal 10 far 0 pc 18f75cde4 -
+  crash began before touch bring-up (per-boot race, as
+  v85/v86; v87/v88 lock screen was steady). Home Screen not
+  reached.
+- Touch still proved the config path: identify OK
+  S3910VA0A0, app-info max 12719x27719, GET config 128
+  bytes with an invalid firmware config (10 08 c6 30 c7 c0
+  01 06...), SET default 17 bytes answered code 0x1, verify
+  read-back 128 bytes: 01 06 04 07 04 08 10 09 10 0a 08 0b
+  0c 0c 0c 03 00 0c 0c cb 20 03... - the first 17 bytes
+  match the default config exactly, so SET succeeded; the
+  controller returns a fixed 128-byte buffer with a
+  non-zero stale tail past CFG_END. But v89 verify demanded
+  len == 17, called it a mismatch, and the parser config
+  stayed unknown (config_layout_parse rejected the stale
+  tail), so no report would ever post. Touch reports 0,
+  posted 0.
+- GitHub: not updated - not a proven big change.
+
+## Probe v90 touch config verify patch (2026-12-21)
+- v90 (small hash-verified patch into the v76-full folder at
+  v89, kernel + probe.ps1 banner v90 only, bootargs 337
+  bytes unchanged, RAM-only, no auto reboot, flash/wipe
+  none; no timing/power/defer/bootargs change, v88 baseline
+  intact): synaptics.c only - (1) verify read-back accepts
+  len >= sizeof(default_config) with the first 17 bytes
+  matching the default config (parser config = default,
+  gate v90 log); (2) config_layout_parse ignores whatever
+  follows CFG_END (fixed 128-byte buffer proven on v89), so
+  a verify-got fallback config is valid too. Kernel rebuilt
+  exit 0 (env.sh xnumake replica, XNU_CLANG_DIR
+  /usr/lib/llvm-23/bin, synaptics.o recompiled, Mach-O
+  arm64, 19629224 bytes, sha256
+  9250f724b16421a5c18bc087e41ce51521e4f3d459f20e30a7a21730109755d2;
+  strings prove 2 gate v90 lines - verify OK/mismatch;
+  gate v89 lines kept; build log v90-build.log). Package
+  infiniti-ramboot-probe-v90-patch-PRIVATE.zip (7414071
+  bytes, sha256
+  01c055c27fb24a3b44b7d4275d1f198ba5cd173b1cf252f5ba35ae04d72c0dd5);
+  apply script hash-verifies every pre-existing file
+  including the 9 system chunks and bootargs (337 bytes),
+  replaceable hashes now include the v89
+  kernel/probe.ps1/SHA256SUMS, replaces only
+  kernel/probe.ps1/SHA256SUMS.txt, refuses on any mismatch,
+  prints "Patch applied OK: folder is now v90"; SHA256SUMS
+  19 entries verified (only kernel/probe.ps1 lines changed
+  from v89; board.dts against the v77 patch copy, the rest
+  against the local v76-full folder), zip integrity +
+  extraction hashes verified (extracted tree identical).
+- Screen expectation: lock screen may return steady as
+  v87/v88, or logo blink/stuck (per-boot race, as v89);
+  after the ~45 s defer touch/swipe may work with correct
+  coordinates and Home Screen may appear if the boot wins
+  the race; touch still dead also possible - not
+  guaranteed. Proof: gate v90 verify config OK, first
+  decoded finger, finger DOWN, posted, unlock, swap,
+  SpringBoard pid. Device result pending; no flash/wipe.
+- GitHub: not updated - not a proven big change.
+
+## Probe v90 result + v91 diagnostic plan (2026-12-21)
+- v90 on device (owner logs probe-log-c978e55a.txt capture 20/20
+  banner v90 + log-d7940120.txt): steady lock-screen baseline -
+  swapsShown 14860 (fb-state #20, line 7278), SpringBoard pid 32
+  one life, no SpringBoard crash; signal 10 lines are one
+  backboardd[37] crash early (lines 736/744), backboardd[123]
+  then ran the display. Touch config gate fixed: gate v90 verify
+  config OK (line 2688, parser config = default), identify OK
+  S3910VA0A0, enable OK (line 2693), touch reports 1705,
+  undecodable 0, posted 1200, finger 0 DOWN 76 times, DOWN
+  x 1483-54565, y 13076-65272 (normalized 0-65535, plausible,
+  not garbage). First gesture DOWN 31574,65225 with moves up
+  (y 65111, 64925, 64700) was read by the backboardd input
+  thread (hakios: input: sample type 1/2, lines 2729-2739;
+  inject.c logs only the first 4 samples, count < 4, so later
+  gestures leave no sample lines). Buttons bootarg absent
+  (line 2694). Home Screen not proven in the log.
+- Unlock line proven in source, not a swipe marker:
+  "hakios: unlock: asked, answer 0" (once, line 1964, before
+  synaptics gate start line 2494) is libhakios-sb unlock() in
+  inject_sb.c: SBLockScreenManager unlockUIFromSource:24
+  withOptions:nil returned NO. It is called by a dispatch_after
+  10 s auto-unlock in SpringBoard init (unless autounlock=0)
+  and by the com.hakios.unlock Darwin notification - a swipe up
+  never calls it and logs nothing there, so no second unlock
+  line after touch proves nothing about the swipe. Why the
+  early auto-unlock returns NO is unproven (cover sheet /
+  authentication state at 10 s unknown). libhakios-sb lives in
+  the system chunks, so a small kernel+probe.ps1 patch cannot
+  change or re-ask it; bootargs stay 337 bytes.
+- Remaining gate unproven: whether a full swipe-up gesture
+  (DOWN at bottom edge, MOVE up, UP) is posted by the kernel,
+  read from /dev/hakios-touch, and recognized by SpringBoard.
+  Kernel logs only DOWN today; MOVE/UP are silent, and the
+  userspace sample log caps at 4. No proven fix yet, so v91
+  is planned diagnostic-only, kernel side: (1) synaptics.c
+  post_contacts gesture summary per completed gesture (gate
+  v91: start/end, dx/dy, moves, duration ms, swipe-up /
+  swipe-down / tap / drag kind, bottom-edge start flag) plus
+  gesture counters in the periodic summary; (2) input.c queue
+  proof (gate v91: reader pid on open, DOWN/UP samples read
+  with read total and queue depth, dropped-oldest counter).
+  Baseline unchanged: v88-v90 lock screen + touch config path,
+  defer/power/timing/bootargs untouched, banner v91, RAM-only,
+  no auto reboot, small hash-verified patch into v76-full.
+  Screen may not change at all (diagnostic only) - not
+  guaranteed. SpringBoard lock/unlock state and unlock
+  ask/answer cannot be logged from the kernel in a small
+  patch; photo/video plus gate62/fb-state remain that proof.
+- v91 build/package NOT done yet: an execution-risk security
+  notice on the source-tree tool result stopped kernel
+  rebuild/packaging pending explicit user go-ahead to build
+  in that tree. No source edited, no patch zip made.
+- GitHub: not updated. Touch with plausible coordinates is
+  progress, but Home Screen is unproven and v91 is diagnostic
+  only, so this is not yet a proven big change to publish.
+
+## Probe v91 diagnostic patch (2026-12-21)
+- v91 built and packaged after the owner's explicit go-ahead
+  (supersedes the "v91 build/package NOT done yet" note above):
+  small hash-verified patch into the v76-full folder at v90,
+  kernel + probe.ps1 banner v91 only, bootargs 337 bytes
+  unchanged, RAM-only, no auto reboot, flash/wipe none;
+  diagnostic only, baseline untouched - no touch config, defer,
+  power or timing change, posting/queue behaviour unchanged.
+  synaptics.c: post_contacts tracks each contact's start, MOVE
+  count and start time; on lift one gate v91 gesture summary
+  (start/end, dx/dy, moves, duration ms, swipe-up / swipe-down /
+  tap / drag kind - swipe |dy| >= 8000 and |dy| > |dx|, tap
+  |dx|,|dy| < 2000, else drag - and bottom-edge start flag,
+  start y >= 58982, the bottom tenth of normalized 0-65535),
+  capped at 128 lines, plus gesture counters (total, per kind,
+  bottom-edge, logged) in the periodic summary. input.c: queue
+  proof counters under touch_lock (posted, dropped-oldest, read
+  total with DOWN/UP apart); gate v91 reader pid logged on read
+  open (root and non-root), and one capped (128) gate v91 queue
+  proof line per read batch carrying a DOWN or UP (plus every
+  512th sample read) with batch down/up, read totals, posted,
+  queue depth and dropped-oldest.
+- Kernel rebuilt exit 0 (env.sh xnumake replica, XNU_CLANG_DIR
+  /usr/lib/llvm-23/bin, input.o and synaptics.o recompiled,
+  Mach-O arm64, 19629552 bytes, sha256
+  192c45cf4dbb0201f01cf8fac807aa809dca99f31b1603a333610b11fb7edda4;
+  strings prove 5 gate v91 lines - gesture, gestures summary,
+  queue proof, reader pid x2 - and the 2 gate v90 lines kept;
+  disassembly of synaptics.o/input.o proves the 128 caps
+  (cmp #0x80) and tap threshold 2000; build log v91-build.log).
+  Package infiniti-ramboot-probe-v91-patch-PRIVATE.zip (7416909
+  bytes, sha256
+  2154be6a2636b2b3dfe37e8e6a6c5a02c371896b2b5c25b7f9057125ccfd8f61);
+  apply script hash-verifies every pre-existing file including
+  the 9 system chunks and bootargs (337 bytes), replaceable
+  hashes now include the v90 kernel/probe.ps1/SHA256SUMS,
+  replaces only kernel/probe.ps1/SHA256SUMS.txt, refuses on any
+  mismatch, prints "Patch applied OK: folder is now v91";
+  SHA256SUMS 19 entries verified (only kernel/probe.ps1 lines
+  changed from v90; board.dts against the v77 patch copy, the
+  rest against the local v76-full folder), zip integrity +
+  extraction hashes verified (extracted tree identical).
+- Screen expectation: diagnostic only, screen may not change
+  at all - steady lock screen as v90 most likely, Home Screen
+  may or may not appear, logo blink/stuck (per-boot race) also
+  possible - not guaranteed. Proof: gate v91 gesture lines
+  (swipe-up with bottom-edge yes or not), gate v91 queue proof
+  (reader pid, DOWN/UP read totals, depth, dropped-oldest),
+  gate v91 gestures summary, gate v90 verify config OK, posted,
+  swap, SpringBoard pid. Device result pending; no flash/wipe.
+- GitHub: not updated - diagnostic only, not a proven big
+  change.
+
+## Home Screen reached (2026-12-22)
+- Owner video (36 s, sent 2026-12-22 06:38 Asia/Dhaka, before
+  running the v91 diagnostic): unlock past the lock screen to
+  the **Home Screen**, working touch, Settings/General, Phone
+  and Safari open. This supersedes every earlier "Home Screen
+  not reached / not proven" note above; those lines remain as
+  history of their versions.
+- Basis: v90 steady lock screen + correct-coordinate touch
+  (verify config OK, reports 1705, undecodable 0, posted 1200,
+  swapsShown 14860, SpringBoard one life). v91 diagnostic
+  patch was prepared but the Home Screen result does not
+  depend on it.
+- Still unproven: GPU acceleration, Wi-Fi, audio, sensors,
+  camera, cellular, physical buttons; per-boot SpringBoard
+  crash race (logo blink/stuck) still occurs on some boots.
+  RAM-only throughout; no flash, wipe or repartition.
+- GitHub: big-change update pushed at the owner's request
+  (README/STATUS/CHANGELOG/description, probe-v89 docs
+  replaced by probe-v90, cleanup + CI verified in the same
+  update).

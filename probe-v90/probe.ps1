@@ -1,30 +1,28 @@
-﻿# OnePlus 15 (infiniti) RAM boot probe v89 - PRIVATE. Nothing flashed/wiped.
-# v89: touch report-config gate only; v88 lock-screen baseline unchanged.
-# Bug details (v88): lock screen steady, swapsShown 10642, capture 20/20;
-# identify OK S3910VA0A0, app-info max 12719x27719, enable OK, touch
-# reports 2428, posted 1056 - but coordinates garbage (e.g. 31015,21188
-# and 50299,53308, many fake fingers), undecodable 1560. Video: swipe
-# opens search/keyboard and control center with scrambled coordinates -
-# touch reaches SpringBoard, only the 43-byte report layout decoding
-# (v88 candidate layouts) was wrong; the real layout is none of them.
-# Fix details (v89, kernel + banner only): before enabling, GET touch
-# report config 0x25 (logged gate v89), SET reference default config
-# 0x26 (FOREACH_ACTIVE_OBJECT, index 4, classification 4, x 16, y 16,
-# z 8, x-width 12, y-width 12, FOREACH_END, END), read back GET 0x25
-# and verify byte for byte; verified default is the parser config, on
-# any SET/verify failure the firmware config from the first GET is the
-# parser config instead. One generic config parser decodes every
-# report (validated: id < 10, x/y within panel, no duplicate id,
-# classification 0 = lift); candidate-layout posting removed, unknown
-# config = raw log only, nothing posted. No orientation change. Same
-# defer/power/attempts/timing as v88.
+﻿# OnePlus 15 (infiniti) RAM boot probe v90 - PRIVATE. Nothing flashed/wiped.
+# v90: touch config verify gate only; v88/v89 lock-screen baseline unchanged.
+# Bug details (v89): Apple logo stuck, capture 20/20, swapsShown 50,
+# SpringBoard 16 lives signal 10 (per-boot race, crash began before touch
+# bring-up; v87/v88 lock screen was steady). Touch still proved the config
+# path: identify OK S3910VA0A0, app-info max 12719x27719, GET config 128
+# bytes (firmware config invalid), SET default 17 bytes answered code 0x1,
+# verify read-back 128 bytes whose first 17 bytes match the default config
+# exactly - SET succeeded, but v89 verify demanded len == 17, called it a
+# mismatch, and the parser config stayed unknown (config_layout_parse
+# rejected the non-zero stale tail past CFG_END), so no report would post
+# (touch reports 0, posted 0). Home Screen not reached.
+# Fix details (v90, kernel + banner only): verify accepts a read-back of
+# len >= 17 whose first 17 bytes match the default config (the controller
+# returns a fixed 128-byte buffer; parser config = default, gate v90), and
+# config_layout_parse ignores whatever follows CFG_END so a verify-got
+# fallback config in the same fixed buffer is valid too. No timing, power,
+# defer or bootargs change; v88 baseline otherwise unchanged.
 # Same board.dts/hakios-small/9 system chunks, bootargs unchanged
 # 337 bytes, RAM-only, no auto reboot, flash/wipe none.
-# Screen: lock screen may stay steady; after ~45 s touch/swipe may work
-# with correct coordinates and Home Screen may appear; touch still
-# scrambled/dead (config set/verify unproven on device) or logo blink
-# also possible - not guaranteed. Proof: gate v89 get/set/verify
-# config, first decoded finger, finger DOWN, posted, unlock, swap.
+# Screen: lock screen may return steady (v87/v88) or logo blink/stuck
+# (per-boot race, as v89); after ~45 s touch/swipe may work with correct
+# coordinates and Home Screen may appear; touch still dead also possible
+# - not guaranteed. Proof: gate v90 verify config OK, first decoded
+# finger, finger DOWN, posted, unlock, swap.
 $ErrorActionPreference = "Continue"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logFile = Join-Path $here "probe-log.txt"
@@ -44,8 +42,8 @@ function Stop-Fail($what) {
   exit 1
 }
 if (Test-Path $logFile) { Remove-Item $logFile }
-Log "OnePlus 15 RAM boot probe v89 (RAM only, no flash, no wipe)"
-Log "v88: lock screen steady, swapsShown 10642, capture 20/20; identify OK S3910VA0A0, app-info max 12719x27719, enable OK, touch reports 2428 posted 1056 but coordinates garbage (candidate layout wrong), swipe opened search/keyboard + control center scrambled. v89: GET config 0x25, SET default config 0x26, read-back verify, generic config parser (firmware config fallback), candidate posting removed, unknown config raw-only. Same defer/power/timing/bootargs 337B as v88. Screen: lock screen may stay, touch/swipe may work correctly after ~45s, Home Screen may appear; touch still scrambled/dead or logo blink possible, not guaranteed. No auto reboot. Wait full capture, touch/swipe/button after 1 minute."
+Log "OnePlus 15 RAM boot probe v90 (RAM only, no flash, no wipe)"
+Log "v89: Apple logo stuck, capture 20/20, swapsShown 50, SpringBoard 16 lives signal 10 (per-boot race before touch bring-up). Touch: identify OK S3910VA0A0, app-info max 12719x27719, GET config 128B invalid, SET default 17B code 0x1, verify read-back 128B first 17B match default exactly - SET OK but v89 verify len==17 mismatch, parser config unknown, reports 0 posted 0. v90: verify len>=17 + first 17B match = OK (parser=default, gate v90), config_layout_parse ignores stale tail past CFG_END. Same defer/power/timing/bootargs 337B as v88/v89. Screen: lock screen may return steady or logo blink/stuck; touch/swipe may work correctly after ~45s, Home Screen may appear; touch still dead possible, not guaranteed. No auto reboot. Wait full capture, touch/swipe/button after 1 minute."
 
 foreach ($line in (Get-Content (Join-Path $here "SHA256SUMS.txt") -Encoding UTF8)) {
   if ($line -match '^([0-9a-f]{64})\s+(.+)$') {

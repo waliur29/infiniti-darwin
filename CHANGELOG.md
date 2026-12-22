@@ -1,5 +1,31 @@
 # Changelog
 
+## v90 — Home Screen reached (2026-12-22)
+
+- v89 on device: Apple logo stuck (per-boot SpringBoard crash
+  race, swapsShown 50, touch reports 0; touch change proven not
+  the cause). Log proved the SET touch config had actually
+  succeeded — read-back first 17 bytes matched the default
+  config, but our verify compared the controller's fixed
+  128-byte buffer including its stale tail, so the parser
+  stayed unknown and reports would never post (our bug).
+- v90 (small hash-verified patch, kernel + banner only,
+  bootargs 337 bytes, RAM-only, no auto reboot): verify OK
+  when the first 17 bytes match, stale tail ignored. On
+  device: steady lock screen, capture 20/20, swapsShown
+  14860, SpringBoard one life, verify config OK, touch
+  reports 1705, undecodable 0, posted 1200, correct
+  coordinates.
+- **Home Screen proven (owner video, 2026-12-22):** unlock
+  past the lock screen to the Home Screen with working
+  touch; Settings/General, Phone and Safari open. Still
+  experimental RAM-only research boot — GPU, Wi-Fi, audio,
+  sensors, camera and buttons not proven; per-boot crash
+  race (logo blink/stuck) still occurs on some boots.
+- v91 is a diagnostic-only follow-up (gesture/queue logging,
+  baseline unchanged); it is not required for the Home
+  Screen result above.
+
 ## v89 — touch working, coordinate fix (2026-12-21)
 
 - v81-v86: AVDD switch proven (subtype 0x15 MV_VIN3_CLK),
