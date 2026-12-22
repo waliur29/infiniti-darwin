@@ -1,0 +1,18 @@
+# Never publish firmware, private packages, binaries or logs.
+*.zip
+*.img
+*.efi
+*.fd
+*.bin
+*.ipsw
+*.rar
+*.apfs
+*.chunk
+*.dylib
+firmware/
+*PRIVATE*
+probe-log*.txt
+log-*.txt
+loader-log*.txt
+patch-log*.txt
+*-build.log

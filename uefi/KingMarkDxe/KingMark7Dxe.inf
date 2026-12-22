@@ -1,0 +1,39 @@
+# KingMark7Dxe.inf: v11 DXE checkpoint marker 7.
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = KingMark7Dxe
+  FILE_GUID                      = 92eef7e4-41fd-56b2-bd13-6ed2407191a2
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = KingMarkInitialize
+
+[Sources.common]
+  KingMarkDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  AndromedaPkg/AndromedaPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  CacheMaintenanceLib
+  DebugLib
+  IoLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[BuildOptions]
+  GCC:*_*_*_CC_FLAGS = -DKING_MARK=7
+  CLANGPDB:*_*_*_CC_FLAGS = -DKING_MARK=7
+
+[Protocols]
+  gEfiFirmwareVolume2ProtocolGuid
+
+[Guids]
+  gEfiEventReadyToBootGuid
+
+[Depex]
+  TRUE

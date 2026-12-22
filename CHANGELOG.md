@@ -1,5 +1,19 @@
 # Changelog
 
+## Driver source published (2026-12-22)
+
+- Repository restructured in the per-device UniXNU port style:
+  `drivers/` (our Synaptics S3910 touch driver source),
+  `configs/` (board.dts, soc.dtsi, 337-byte bootargs),
+  `patches/` (our kernel, loader/overlay and libhakios changes
+  as patches only — no upstream source, firmware, binaries,
+  private packages or logs), `scripts/libhakios/`,
+  `docs/drivers.md`, `board.toml`, `.gitignore`, and the missing
+  `uefi/KingMarkDxe/KingMark7Dxe.inf`.
+- No behaviour change; proven state is still v90 Home Screen
+  with working touch (video 2026-12-22). GPU/Wi-Fi/audio/
+  sensors/camera/buttons remain unproven.
+
 ## v90 — Home Screen reached (2026-12-22)
 
 - v89 on device: Apple logo stuck (per-boot SpringBoard crash

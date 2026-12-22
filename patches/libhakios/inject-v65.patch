@@ -1,0 +1,674 @@
+--- a/inject-fix10.c
++++ b/inject.c
+@@ -3337,6 +3337,639 @@
+ 	{ (const void *)(uintptr_t)&rw_swap_event_signal, (const void *)(uintptr_t)&IOMobileFramebufferSwapSetEventSignal },
+ };
+ 
++/*
++ * v56 (OnePlus 15 / Darwin 27): boot-arg ca_vbl=1 no longer sets CA_FORCE_TIMER.
++ * QuartzCore 27 disassembly: CA_FORCE_TIMER/ca_vbl are dead there; the AccelServer
++ * constructor clears bit 1 of the flags byte at this+0x61f, so CoreAnimation uses
++ * CADisplayTimer and never calls IOMobileFramebufferEnableVSyncNotifications.
++ * add_vsync_source (0x184368018) and set_vsync_enabled (0x18444ebf0) both branch
++ * on that bit. So, only when -[CAWindowServer _detectDisplays] is exactly where
++ * Darwin 27 has it (0x18465272c, slide-checked), each entry is patched with an
++ * absolute jump (ldr x16 / ret x16 / .quad stub; ret, not br, so no BTI landing
++ * pad is needed at either end) to a stub below. The stub saves the argument
++ * registers (x0-x8, q0-q7) and x29/x30, calls vsync27_note() to set
++ * this+0x61f |= 2 and log, restores everything, executes the four overwritten
++ * instructions from its reloc slots, and jumps back to entry+16. The original
++ * LR/SP reach a relocated pacibsp untouched. Installation refuses (left alone,
++ * logged) if a target is outside the cache, a page cannot be made writable by
++ * the vm_protect COPY technique replace_virtual() uses, or any overwritten
++ * instruction is PC-relative or a branch (it could not be relocated verbatim).
++ * v58: x16/x17 are preserved too (pushed by each stub before w17 becomes
++ * the stub selector, restored before the relocated instructions run).
++ */
++#define CA27_DETECT_DISPLAYS    0x18465272cUL
++#define CA27_ADD_VSYNC_SOURCE   0x184368018UL
++#define CA27_SET_VSYNC_ENABLED  0x18444ebf0UL
++/* v59 frame-commit gates (prologues verified in the local Darwin 27 cache:
++ * pacibsp + stack ops, all relocatable; same _detectDisplays guard) */
++#define CA27_WAIT_RELBUF        0x1842ddeccUL   /* IOMFBDisplay::wait_for_relbuf_info(display, pres) */
++#define CA27_RENDER_FOR_TIME    0x184302004UL   /* render_for_time(server, ..., d0=deadline) */
++#define CA27_COLLECT            0x1842e1c80UL   /* collect(w0, d0=deadline): collect-only path */
++/* v61: v60 proved CA idle-shutdown normal (srv+0x618 countdown 3->0 with
++ * srv+0x500=inf disables vsync); nobody schedules. Hook schedule+disable. */
++#define CA27_SCHEDULE           0x184367a74UL
++#define CA27_DISABLE_VSYNC      0x18449f880UL
++
++static int ca_vbl_on;
++static unsigned vsync27_calls[7];
++static uintptr_t vsync27_back[7] __attribute__((used));
++extern uint32_t vsync27_reloc0[], vsync27_reloc1[], vsync27_reloc2[], vsync27_reloc3[], vsync27_reloc4[], vsync27_reloc5[], vsync27_reloc6[];
++extern void vsync27_stub0(void), vsync27_stub1(void), vsync27_stub2(void), vsync27_stub3(void), vsync27_stub4(void), vsync27_stub5(void), vsync27_stub6(void);
++static void *gate59_server, *gate59_display;
++
++static void
++gate59_fields(const char *what, unsigned call)
++{
++	uint8_t *sv = gate59_server, *dp = gate59_display;
++	uint64_t bits = sv ? *(uint64_t *)(sv + 0x500) : 0;
++	double deadline;
++	memcpy(&deadline, &bits, sizeof(deadline));
++	say("hakios: gate59 %s #%u render %u collect %u wait %u srv390 %u disp428bit12 %u "
++	    "srv500 %f srv618 %u flags %02x %02x %02x %02x\n", what, call,
++	    vsync27_calls[3], vsync27_calls[4], vsync27_calls[2],
++	    sv ? sv[0x390] : 0, dp ? (*(uint32_t *)(dp + 0x428) >> 12) & 1 : 0,
++	    deadline, sv ? *(uint32_t *)(sv + 0x618) : 0,
++	    sv ? sv[0x61c] : 0, sv ? sv[0x61d] : 0, sv ? sv[0x61e] : 0, sv ? sv[0x61f] : 0);
++}
++
++void
++vsync27_note(void *server, unsigned which, uint64_t arg, uintptr_t lr)
++{
++	unsigned call = ++vsync27_calls[which];
++
++	if (which == 2) {       /* wait_for_relbuf_info(display, presentation) */
++		uint64_t now = mach_absolute_time();
++		gate59_display = server;
++		if (call <= 8 || call % 600 == 0) {
++			say("hakios: gate59 wait_relbuf #%u display=%p relbuf75a0 %llu pres %llu now %llu delta %lld\n",
++			    call, server, server ? *(uint64_t *)((uint8_t *)server + 0x75a0) : 0,
++			    arg, now, (long long)(arg - now));
++			gate59_fields("summary", call);
++		}
++		return;
++	}
++	if (which == 5) {
++		double dl = 0, cur = 0; uint8_t *sv = server;
++		if (arg) memcpy(&dl, (void *)(uintptr_t)arg, sizeof(dl));
++		if (sv) { uint64_t b = *(uint64_t *)(sv + 0x500); memcpy(&cur, &b, sizeof(cur)); gate59_server = server; }
++		if (call <= 16 || call % 600 == 0)
++			say("hakios: gate61 schedule #%u this=%p deadline %f srv500 %f srv618 %u srv60 %p srv4a0 %p flags %02x %02x %02x %02x lr %#lx\n",
++			    call, server, dl, cur, sv ? *(uint32_t *)(sv + 0x618) : 0,
++			    sv ? *(void **)(sv + 0x60) : NULL, sv ? *(void **)(sv + 0x4a0) : NULL,
++			    sv ? sv[0x61c] : 0, sv ? sv[0x61d] : 0, sv ? sv[0x61e] : 0, sv ? sv[0x61f] : 0,
++			    lr >= slide ? lr - slide : lr);
++		return;
++	}
++	if (which == 6) {
++		uint8_t *sv = server;
++		say("hakios: gate61 disable #%u this=%p srv618 %u flags %02x %02x %02x %02x lr %#lx\n",
++		    call, server, sv ? *(uint32_t *)(sv + 0x618) : 0,
++		    sv ? sv[0x61c] : 0, sv ? sv[0x61d] : 0, sv ? sv[0x61e] : 0, sv ? sv[0x61f] : 0,
++		    lr >= slide ? lr - slide : lr);
++		return;
++	}
++	if (which >= 3) {       /* render_for_time / collect, arg = d0 deadline bits */
++		double deadline;
++		if (which == 3 && server) {
++			gate59_server = server;
++		}
++		memcpy(&deadline, &arg, sizeof(deadline));
++		if (call <= 8 || call % 600 == 0) {
++			say("hakios: gate59 %s #%u this=%p deadline %f lr %#lx\n",
++			    which == 3 ? "render_for_time" : "collect", call, server, deadline,
++			    lr >= slide ? lr - slide : lr);
++			gate59_fields(which == 3 ? "render" : "collect", call);
++		}
++		return;
++	}
++	{
++		uint8_t *flags = server ? (uint8_t *)server + 0x61f : NULL;
++		unsigned before = flags ? *flags : 0;
++		if (server) {
++			gate59_server = server;
++		}
++		if (flags) {
++			*flags = (uint8_t)(before | 2);
++		}
++		if (call <= 8 || call % 600 == 0) {
++			say("hakios: vsync27 %s #%u this=%p flags %#x->%#x state[61c..61f]=%02x %02x %02x %02x lr %#lx\n",
++			    which ? "set_vsync_enabled" : "add_vsync_source", call, server, before,
++			    flags ? *flags : 0, flags ? flags[-3] : 0, flags ? flags[-2] : 0,
++			    flags ? flags[-1] : 0, flags ? flags[0] : 0, lr >= slide ? lr - slide : lr);
++		}
++	}
++}
++
++__asm__(
++	".text\n"
++	".p2align 2\n"
++	".globl _vsync27_stub0\n"
++	"_vsync27_stub0:\n"
++	"	bti c\n"
++	"	stp x17, x16, [sp, #-16]!\n"
++	"	mov w17, #0\n"
++	"	b _vsync27_common\n"
++	".globl _vsync27_stub1\n"
++	"_vsync27_stub1:\n"
++	"	bti c\n"
++	"	stp x17, x16, [sp, #-16]!\n"
++	"	mov w17, #1\n"
++	"	b _vsync27_common\n"
++	".globl _vsync27_stub2\n"
++	"_vsync27_stub2:\n"
++	"	bti c\n"
++	"	stp x17, x16, [sp, #-16]!\n"
++	"	mov w17, #2\n"
++	"	b _vsync27_common\n"
++	".globl _vsync27_stub3\n"
++	"_vsync27_stub3:\n"
++	"	bti c\n"
++	"	stp x17, x16, [sp, #-16]!\n"
++	"	mov w17, #3\n"
++	"	b _vsync27_common\n"
++	".globl _vsync27_stub4\n"
++	"_vsync27_stub4:\n"
++	"	bti c\n"
++	"	stp x17, x16, [sp, #-16]!\n"
++	"	mov w17, #4\n"
++	"	b _vsync27_common\n"
++	".globl _vsync27_stub5\n"
++	"_vsync27_stub5:\n"
++	"	bti c\n"
++	"	stp x17, x16, [sp, #-16]!\n"
++	"	mov w17, #5\n"
++	"	b _vsync27_common\n"
++	".globl _vsync27_stub6\n"
++	"_vsync27_stub6:\n"
++	"	bti c\n"
++	"	stp x17, x16, [sp, #-16]!\n"
++	"	mov w17, #6\n"
++	"	b _vsync27_common\n"
++	"_vsync27_common:\n"
++	"	stp x29, x30, [sp, #-224]!\n"
++	"	stp x0, x1, [sp, #16]\n"
++	"	stp x2, x3, [sp, #32]\n"
++	"	stp x4, x5, [sp, #48]\n"
++	"	stp x6, x7, [sp, #64]\n"
++	"	str x8, [sp, #80]\n"
++	"	stp q0, q1, [sp, #96]\n"
++	"	stp q2, q3, [sp, #128]\n"
++	"	stp q4, q5, [sp, #160]\n"
++	"	stp q6, q7, [sp, #192]\n"
++	"	mov x3, x30\n"
++	"	mov x2, x1\n"
++	"	cmp w17, #3\n"
++	"	b.lo 1f\n"
++	"	cmp w17, #5\n"
++	"	b.hs 1f\n"
++	"	fmov x2, d0\n"
++	"1:\n"
++	"	mov w1, w17\n"
++	"	str w17, [sp, #88]\n"
++	"	bl _vsync27_note\n"
++	"	ldr w17, [sp, #88]\n"
++	"	ldp q6, q7, [sp, #192]\n"
++	"	ldp q4, q5, [sp, #160]\n"
++	"	ldp q2, q3, [sp, #128]\n"
++	"	ldp q0, q1, [sp, #96]\n"
++	"	ldr x8, [sp, #80]\n"
++	"	ldp x6, x7, [sp, #64]\n"
++	"	ldp x4, x5, [sp, #48]\n"
++	"	ldp x2, x3, [sp, #32]\n"
++	"	ldp x0, x1, [sp, #16]\n"
++	"	ldp x29, x30, [sp], #224\n"
++	"	cmp w17, #1\n"
++	"	b.eq Lvsync27_tail1\n"
++	"	cmp w17, #2\n"
++	"	b.eq Lvsync27_tail2\n"
++	"	cmp w17, #3\n"
++	"	b.eq Lvsync27_tail3\n"
++	"	cmp w17, #4\n"
++	"	b.eq Lvsync27_tail4\n"
++	"	cmp w17, #5\n"
++	"	b.eq Lvsync27_tail5\n"
++	"	cmp w17, #6\n"
++	"	b.eq Lvsync27_tail6\n"
++	"	ldp x17, x16, [sp], #16\n"
++	".globl _vsync27_reloc0\n"
++	"_vsync27_reloc0:\n"
++	"	nop\n	nop\n	nop\n	nop\n"
++	"	adrp x16, _vsync27_back@PAGE\n"
++	"	ldr x16, [x16, _vsync27_back@PAGEOFF]\n"
++	"	ret x16\n"
++	"Lvsync27_tail1:\n"
++	"	ldp x17, x16, [sp], #16\n"
++	".globl _vsync27_reloc1\n"
++	"_vsync27_reloc1:\n"
++	"	nop\n	nop\n	nop\n	nop\n"
++	"	adrp x16, _vsync27_back@PAGE\n"
++	"	add x16, x16, _vsync27_back@PAGEOFF\n"
++	"	ldr x16, [x16, #8]\n"
++	"	ret x16\n"
++	"Lvsync27_tail2:\n"
++	"	ldp x17, x16, [sp], #16\n"
++	".globl _vsync27_reloc2\n"
++	"_vsync27_reloc2:\n"
++	"	nop\n	nop\n	nop\n	nop\n"
++	"	adrp x16, _vsync27_back@PAGE\n"
++	"	add x16, x16, _vsync27_back@PAGEOFF\n"
++	"	ldr x16, [x16, #16]\n"
++	"	ret x16\n"
++	"Lvsync27_tail3:\n"
++	"	ldp x17, x16, [sp], #16\n"
++	".globl _vsync27_reloc3\n"
++	"_vsync27_reloc3:\n"
++	"	nop\n	nop\n	nop\n	nop\n"
++	"	adrp x16, _vsync27_back@PAGE\n"
++	"	add x16, x16, _vsync27_back@PAGEOFF\n"
++	"	ldr x16, [x16, #24]\n"
++	"	ret x16\n"
++	"Lvsync27_tail4:\n"
++	"	ldp x17, x16, [sp], #16\n"
++	".globl _vsync27_reloc4\n"
++	"_vsync27_reloc4:\n"
++	"	nop\n	nop\n	nop\n	nop\n"
++	"	adrp x16, _vsync27_back@PAGE\n"
++	"	add x16, x16, _vsync27_back@PAGEOFF\n"
++	"	ldr x16, [x16, #32]\n"
++	"	ret x16\n"
++	"Lvsync27_tail5:\n"
++	"	ldp x17, x16, [sp], #16\n"
++	".globl _vsync27_reloc5\n"
++	"_vsync27_reloc5:\n"
++	"	nop\n	nop\n	nop\n	nop\n"
++	"	adrp x16, _vsync27_back@PAGE\n"
++	"	add x16, x16, _vsync27_back@PAGEOFF\n"
++	"	ldr x16, [x16, #40]\n"
++	"	ret x16\n"
++	"Lvsync27_tail6:\n"
++	"	ldp x17, x16, [sp], #16\n"
++	".globl _vsync27_reloc6\n"
++	"_vsync27_reloc6:\n"
++	"	nop\n	nop\n	nop\n	nop\n"
++	"	adrp x16, _vsync27_back@PAGE\n"
++	"	add x16, x16, _vsync27_back@PAGEOFF\n"
++	"	ldr x16, [x16, #48]\n"
++	"	ret x16\n");
++
++static void
++vsync27_icache_flush(uintptr_t addr, size_t length)
++{
++	uintptr_t a = addr & ~(uintptr_t)15, end = addr + length;
++
++	for (; a < end; a += 16) {
++		__asm__ volatile("dc cvau, %0" :: "r"(a));
++	}
++	__asm__ volatile("dsb ish");
++	for (a = addr & ~(uintptr_t)15; a < end; a += 16) {
++		__asm__ volatile("ic ivau, %0" :: "r"(a));
++	}
++	__asm__ volatile("dsb ish\nisb");
++}
++
++/* Make the pages holding [addr, addr+length) writable (private copy), or restore them. */
++static kern_return_t
++vsync27_protect(uintptr_t addr, size_t length, vm_prot_t prot)
++{
++	vm_address_t page = (vm_address_t)addr & ~(vm_address_t)(vm_page_size - 1);
++	vm_size_t span = (vm_size_t)(((addr + length - 1) & ~(uintptr_t)(vm_page_size - 1)) - page +
++	    vm_page_size);
++
++	return vm_protect(mach_task_self(), page, span, FALSE, prot);
++}
++
++static int
++vsync27_relocatable(uint32_t insn)
++{
++	return (insn & 0x1f000000) != 0x10000000 &&     /* adr/adrp */
++	    (insn & 0x7c000000) != 0x14000000 &&        /* b/bl */
++	    (insn & 0x7e000000) != 0x34000000 &&        /* cbz/cbnz */
++	    (insn & 0x7e000000) != 0x36000000 &&        /* tbz/tbnz */
++	    (insn & 0xff000010) != 0x54000000 &&        /* b.cond */
++	    (insn & 0x3b000000) != 0x18000000 &&        /* ldr literal / prfm */
++	    (insn & 0xfe000000) != 0xd6000000;          /* br/blr/ret/eret */
++}
++
++static void
++vsync27_hook(const char *what, uintptr_t target, void *stub, uint32_t *reloc, unsigned which,
++    uintptr_t cache, size_t cache_length)
++{
++	uint32_t *entry = (uint32_t *)(target + slide);
++	uint32_t orig[4];
++	kern_return_t kr;
++	int i;
++
++	if ((uintptr_t)entry < cache || (uintptr_t)entry + 16 > cache + cache_length) {
++		say("hakios: vsync27 %s: %#lx is not in this cache; left alone\n", what, target);
++		return;
++	}
++	memcpy(orig, entry, sizeof(orig));
++	for (i = 0; i < 4; i++) {
++		if (!vsync27_relocatable(orig[i])) {
++			say("hakios: vsync27 %s: prologue %08x %08x %08x %08x not relocatable; left alone\n",
++			    what, orig[0], orig[1], orig[2], orig[3]);
++			return;
++		}
++	}
++	/* our own stub's reloc slots first: if they cannot be written, nothing is patched */
++	kr = vsync27_protect((uintptr_t)reloc, 16, VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
++	if (kr != KERN_SUCCESS) {
++		say("hakios: vsync27 %s: stub page not writable (%d); left alone\n", what, kr);
++		return;
++	}
++	memcpy(reloc, orig, sizeof(orig));
++	vsync27_back[which] = (uintptr_t)entry + 16;
++	vsync27_icache_flush((uintptr_t)reloc, 16);
++	vsync27_protect((uintptr_t)reloc, 16, VM_PROT_READ | VM_PROT_EXECUTE);
++
++	kr = vsync27_protect((uintptr_t)entry, 16,
++	    VM_PROT_READ | VM_PROT_WRITE | VM_PROT_EXECUTE | VM_PROT_COPY);
++	if (kr != KERN_SUCCESS) {
++		kr = vsync27_protect((uintptr_t)entry, 16, VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
++	}
++	if (kr != KERN_SUCCESS) {
++		say("hakios: vsync27 %s: cache page not writable (%d); left alone\n", what, kr);
++		return;
++	}
++	entry[0] = 0x58000050;                          /* ldr x16, #8 */
++	entry[1] = 0xd65f0200;                          /* ret x16 */
++	*(uintptr_t *)(entry + 2) =
++	    (uintptr_t)ptrauth_strip(stub, ptrauth_key_function_pointer);
++	vsync27_icache_flush((uintptr_t)entry, 16);
++	kr = vsync27_protect((uintptr_t)entry, 16, VM_PROT_READ | VM_PROT_EXECUTE);
++	say("hakios: vsync27 %s hooked at %#lx (prologue %08x %08x %08x %08x, restore %d)\n",
++	    what, target, orig[0], orig[1], orig[2], orig[3], kr);
++}
++
++/* v62: v61 proved nobody schedules after the first 8 schedule calls and
++ * SpringBoard/PosterBoard never create a surface. Instrument every
++ * upstream gate in one run: _detectDisplays (Darwin 27 swizzle, log
++ * before/after + Metal device presence), periodic backboardd status
++ * (counters + /private/var free space), and SpringBoard window/screen
++ * state on its main queue. Observational only. */
++#include <sys/mount.h>
++static void (*gate62_orig_detect)(id, SEL);
++static unsigned gate62_detect_calls;
++static id gate63_window_server;
++static long
++gate63_selector_count(id obj, const char *name)
++{
++	SEL sel = sel_registerName(name);
++	id value;
++	if (!obj || !((BOOL (*)(id, SEL, SEL))objc_msgSend)(obj, sel_registerName("respondsToSelector:"), sel))
++		return -1;
++	value = ((id (*)(id, SEL))objc_msgSend)(obj, sel);
++	if (!value)
++		return -2;
++	if (!((BOOL (*)(id, SEL, SEL))objc_msgSend)(value, sel_registerName("respondsToSelector:"), sel_registerName("count")))
++		return -3;
++	return (long)((unsigned long (*)(id, SEL))objc_msgSend)(value, sel_registerName("count"));
++}
++static void
++gate62_detect(id server, SEL selector)
++{
++	id (*create)(void) = (id (*)(void))dlsym(RTLD_DEFAULT, "MTLCreateSystemDefaultDevice");
++	id device = create ? create() : NULL;
++	gate63_window_server = server;
++	say("hakios: gate62 detect #%u enter server=%p metalDevice=%s\n",
++	    ++gate62_detect_calls, (void *)server,
++	    device ? object_getClassName(device) : "nil");
++	gate62_orig_detect(server, selector);
++	say("hakios: gate62 detect #%u exit displays %ld _displays %ld contexts %ld clientContexts %ld\n",
++	    gate62_detect_calls, gate63_selector_count(server, "displays"),
++	    gate63_selector_count(server, "_displays"),
++	    gate63_selector_count(server, "contexts"),
++	    gate63_selector_count(server, "clientContexts"));
++}
++static void *
++gate62_status_thread(void *unused)
++{
++	(void)unused;
++	for (unsigned i = 1;; i++) {
++		struct statfs fs;
++		long long free_mb = -1;
++		sleep(10);
++		if (statfs("/private/var", &fs) == 0) {
++			free_mb = (long long)(fs.f_bavail * (uint64_t)fs.f_bsize / (1024 * 1024));
++		}
++		say("hakios: gate62 status #%u detect %u schedule %u render %u collect %u wait %u disable %u varFreeMB %lld\n",
++		    i, gate62_detect_calls, vsync27_calls[5], vsync27_calls[3],
++		    vsync27_calls[4], vsync27_calls[2], vsync27_calls[6], free_mb);
++		{
++			uint8_t *sv = gate59_server, *dp = gate59_display;
++			say("hakios: gate63 status #%u windowServer=%p displays %ld _displays %ld contexts %ld clientContexts %ld _contexts %ld srv=%p srv390 %u disp=%p disp428bit12 %u srv618 %u flags %02x %02x %02x %02x\n",
++			    i, (void *)gate63_window_server,
++			    gate63_selector_count(gate63_window_server, "displays"),
++			    gate63_selector_count(gate63_window_server, "_displays"),
++			    gate63_selector_count(gate63_window_server, "contexts"),
++			    gate63_selector_count(gate63_window_server, "clientContexts"),
++			    gate63_selector_count(gate63_window_server, "_contexts"),
++			    (void *)sv, sv ? sv[0x390] : 0, (void *)dp,
++			    dp ? (*(uint32_t *)(dp + 0x428) >> 12) & 1 : 0,
++			    sv ? *(uint32_t *)(sv + 0x618) : 0,
++			    sv ? sv[0x61c] : 0, sv ? sv[0x61d] : 0,
++			    sv ? sv[0x61e] : 0, sv ? sv[0x61f] : 0);
++		}
++	}
++	return NULL;
++}
++static void
++gate62_install(void)
++{
++	Class cls = objc_getClass("CAWindowServer");
++	Method method = cls ? class_getInstanceMethod(cls, sel_registerName("_detectDisplays")) : NULL;
++	IMP detect = method ? method_getImplementation(method) : NULL;
++	pthread_t thread;
++	if (detect != NULL && (uintptr_t)detect == CA27_DETECT_DISPLAYS + slide) {
++		gate62_orig_detect = (void (*)(id, SEL))detect;
++		method_setImplementation(method, (IMP)gate62_detect);
++		say("hakios: gate62 detect hook installed (Darwin 27)\n");
++	} else {
++		say("hakios: gate62 detect hook NOT installed (found %#lx)\n",
++		    detect ? (uintptr_t)detect - slide : 0);
++	}
++	if (pthread_create(&thread, NULL, gate62_status_thread, NULL) == 0) {
++		pthread_detach(thread);
++	}
++}
++static void
++gate62_sb_tick(unsigned i)
++{
++	Class app_cls = objc_getClass("UIApplication");
++	Class screen_cls = objc_getClass("UIScreen");
++	id app = app_cls ? ((id (*)(id, SEL))objc_msgSend)((id)app_cls, sel_registerName("sharedApplication")) : NULL;
++	id windows = (app && ((BOOL (*)(id, SEL, SEL))objc_msgSend)(app, sel_registerName("respondsToSelector:"), sel_registerName("windows")))
++	    ? ((id (*)(id, SEL))objc_msgSend)(app, sel_registerName("windows")) : NULL;
++	unsigned long count = windows ? ((unsigned long (*)(id, SEL))objc_msgSend)(windows, sel_registerName("count")) : 0;
++	id screen = screen_cls ? ((id (*)(id, SEL))objc_msgSend)((id)screen_cls, sel_registerName("mainScreen")) : NULL;
++	say("hakios: gate62 sb #%u app=%p windows %lu screen=%p\n", i, (void *)app, count, (void *)screen);
++}
++static volatile unsigned gate63_mq_ticks, gate63_rl_ticks, gate64_attempts;
++static mach_port_t gate64_main;		/* SpringBoard main thread (constructor) */
++static uintptr_t gate64_lo, gate64_hi;	/* its stack bounds */
++static void *
++gate63_sb_thread(void *unused)
++{
++	(void)unused;
++	for (unsigned i = 1; i <= 30; i++) {
++		unsigned probe = i;
++		/* v64: a fresh main-queue block and a fresh runloop block
++		 * every tick, so a queue that starts servicing late is
++		 * still caught; attempts counts the re-queues. */
++		gate64_attempts++;
++		dispatch_async(dispatch_get_main_queue(), ^{
++			gate63_mq_ticks++;
++			gate62_sb_tick(probe);
++		});
++		CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
++			gate63_rl_ticks++;
++		});
++		CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopDefaultMode, ^{
++			gate63_rl_ticks++;
++		});
++		CFRunLoopWakeUp(CFRunLoopGetMain());
++		say("hakios: gate64 sbprobe #%u attempts %u mqTicks %u rlTicks %u\n",
++		    i, gate64_attempts, gate63_mq_ticks, gate63_rl_ticks);
++		sleep(10);
++	}
++	return NULL;
++}
++
++/* v65: v64 stack (unslid by the SB cache slide 0x1c550000) proved the
++ * SpringBoard main thread is blocked in a synchronous XPC reply wait:
++ * mach_msg2_trap <- dispatch_mach_send_and_wait_for_reply <-
++ * xpc_connection_send_message_with_reply_sync <- NSXPCConnection
++ * _sendInvocation <- MCProfileConnection waitForMigration... <-
++ * activationRecordIndicatesCloudConfigurationIsAvailableAndKeyExists:
++ * <- BYSetupAssistantNeedsToRun <- SBPrepareLaunchSentinel <-
++ * SBSetupManager init <- UIApplication delegate callbacks. The
++ * ManagedConfiguration daemon never replies here, so the main queue
++ * and runloop never service and no window/surface is ever created.
++ * Answer these queries locally in SpringBoard: no cloud
++ * configuration, no migration wait, no cloud-config UI. Each swizzle
++ * logs when it fires; installation logs class/method presence. */
++static unsigned gate65_calls;
++static BOOL
++gate65_activation_record(id self, SEL sel, BOOL *exists)
++{
++	(void)self; (void)sel;
++	gate65_calls++;
++	say("hakios: gate65 activationRecordIndicatesCloudConfiguration answered NO (#%u)\n", gate65_calls);
++	if (exists)
++		*exists = NO;
++	return NO;
++}
++static void
++gate65_wait_migration(id self, SEL sel, BOOL post_restore, BOOL wait_completed, void (^completion)(void))
++{
++	(void)self; (void)sel; (void)post_restore; (void)wait_completed;
++	gate65_calls++;
++	say("hakios: gate65 waitForMigration answered immediately (#%u)\n", gate65_calls);
++	if (completion)
++		completion();
++}
++static void
++gate65_wait_migration2(id self, SEL sel, BOOL post_restore, void (^completion)(void))
++{
++	(void)self; (void)sel; (void)post_restore;
++	gate65_calls++;
++	say("hakios: gate65 waitForMigration2 answered immediately (#%u)\n", gate65_calls);
++	if (completion)
++		completion();
++}
++static BOOL
++gate65_no(id self, SEL sel)
++{
++	(void)self; (void)sel;
++	gate65_calls++;
++	say("hakios: gate65 cloud-config query answered NO (#%u)\n", gate65_calls);
++	return NO;
++}
++static void
++gate65_install(void)
++{
++	static const struct { const char *sel; IMP imp; } hooks[] = {
++		{ "activationRecordIndicatesCloudConfigurationIsAvailableAndKeyExists:", (IMP)gate65_activation_record },
++		{ "waitForMigrationIncludingPostRestoreMigration:waitUntilCompleted:completion:", (IMP)gate65_wait_migration },
++		{ "waitForMigrationIncludingPostRestoreMigration:completion:", (IMP)gate65_wait_migration2 },
++		{ "shouldShowCloudConfigurationUI", (IMP)gate65_no },
++		{ "cloudConfigIndicatesMDMProfileNeedsToBeInstalled", (IMP)gate65_no },
++	};
++	Class cls = objc_getClass("MCProfileConnection");
++	unsigned i, installed = 0;
++	if (!cls) {
++		say("hakios: gate65 MCProfileConnection class NOT found; left alone\n");
++		return;
++	}
++	for (i = 0; i < sizeof(hooks) / sizeof(hooks[0]); i++) {
++		Method m = class_getInstanceMethod(cls, sel_registerName(hooks[i].sel));
++		if (m) {
++			method_setImplementation(m, hooks[i].imp);
++			installed++;
++		} else {
++			say("hakios: gate65 method missing: %s\n", hooks[i].sel);
++		}
++	}
++	say("hakios: gate65 MCProfileConnection swizzles installed %u/%u slide %#lx\n",
++	    installed, (unsigned)(sizeof(hooks) / sizeof(hooks[0])), slide);
++}
++static void
++gate62_sb_start(void)
++{
++	pthread_t thread;
++	gate65_install();
++	/* The constructor runs on the main thread: capture it and its
++	 * stack bounds here, before the probe thread starts. */
++	if (pthread_main_np()) {
++		const pthread_t me = pthread_self();
++		uintptr_t hi = (uintptr_t)pthread_get_stackaddr_np(me);
++		size_t stack_size = pthread_get_stacksize_np(me);
++		if (hi != 0 && stack_size != 0 && hi > stack_size) {
++			gate64_main = mach_thread_self();
++			gate64_hi = hi;
++			gate64_lo = hi - stack_size;
++		}
++	}
++	if (pthread_create(&thread, NULL, gate63_sb_thread, NULL) == 0)
++		pthread_detach(thread);
++	say("hakios: gate64 sb armed main=%u stack %#lx-%#lx (stack sample + re-queue every 10s)\n",
++	    gate64_main, gate64_lo, gate64_hi);
++}
++
++static void
++vsync27_install(uintptr_t cache, size_t cache_length)
++{
++	Class cls = objc_getClass("CAWindowServer");
++	Method method = cls ? class_getInstanceMethod(cls, sel_registerName("_detectDisplays")) : NULL;
++	IMP detect = method ? method_getImplementation(method) : NULL;
++
++	if (!ca_vbl_on) {
++		return;
++	}
++	if (detect == NULL || (uintptr_t)detect != CA27_DETECT_DISPLAYS + slide) {
++		say("hakios: vsync27: -[CAWindowServer _detectDisplays] found %#lx, not Darwin 27's %#lx; "
++		    "vsync hooks left alone\n", detect ? (uintptr_t)detect - slide : 0,
++		    CA27_DETECT_DISPLAYS);
++		return;
++	}
++	say("hakios: vsync27: Darwin 27 QuartzCore confirmed; forcing AccelServer vsync flag bit\n");
++	vsync27_hook("add_vsync_source", CA27_ADD_VSYNC_SOURCE, (void *)vsync27_stub0,
++	    vsync27_reloc0, 0, cache, cache_length);
++	vsync27_hook("set_vsync_enabled", CA27_SET_VSYNC_ENABLED, (void *)vsync27_stub1,
++	    vsync27_reloc1, 1, cache, cache_length);
++	vsync27_hook("wait_relbuf", CA27_WAIT_RELBUF, (void *)vsync27_stub2,
++	    vsync27_reloc2, 2, cache, cache_length);
++	vsync27_hook("render_for_time", CA27_RENDER_FOR_TIME, (void *)vsync27_stub3,
++	    vsync27_reloc3, 3, cache, cache_length);
++	vsync27_hook("collect", CA27_COLLECT, (void *)vsync27_stub4,
++	    vsync27_reloc4, 4, cache, cache_length);
++	vsync27_hook("schedule", CA27_SCHEDULE, (void *)vsync27_stub5,
++	    vsync27_reloc5, 5, cache, cache_length);
++	vsync27_hook("disable_vsync", CA27_DISABLE_VSYNC, (void *)vsync27_stub6,
++	    vsync27_reloc6, 6, cache, cache_length);
++	gate62_install();
++}
++
+ __attribute__((constructor))
+ static void
+ hakios_init(void)
+@@ -3371,6 +4004,7 @@
+ 			    ws_turn_observer, NULL), kCFRunLoopCommonModes);
+ 			wait_stack_start("waitstack=1");
+ 		}
++		gate62_sb_start();
+ 		return;
+ 	}
+ 	if (strcmp(name, "backboardd") == 0) {
+@@ -3383,11 +4017,13 @@
+ 		 * Boot-arg ca_vbl=1: CoreAnimation's frame clock from the display driver's refresh
+ 		 * notifications. QuartzCore takes them (IOMobileFramebufferEnableVSyncNotifications) only on
+ 		 * the phones with an A7 to A10, or when CA_FORCE_TIMER is in the environment
+-		 * (CADeviceUseVBL()); on the iPhone X it runs a timer of its own instead (CADisplayTimer),
++		 * (CADeviceUseVBL(), 16.5 only); on Darwin 27 both are dead and vsync27_install()
++		 * forces the AccelServer vsync flag instead. On the iPhone X it runs CADisplayTimer,
+ 		 * whose phase it would set from the frame timings of a display driver this one is not.
+ 		 */
+ 		if (sysctlbyname("kern.bootargs", arguments, &size, NULL, 0) == 0 && strstr(arguments, "ca_vbl=1") != NULL) {
+-			setenv("CA_FORCE_TIMER", "1", 1);
++			/* v56: CA_FORCE_TIMER is dead on Darwin 27; vsync27_install() below does it */
++			ca_vbl_on = 1;
+ 			say("hakios: ca_vbl=1: CoreAnimation is to take the display driver's refresh notifications\n");
+ 		}
+ 		dyld_count_start(arguments);
+@@ -3423,6 +4059,7 @@
+ 		}
+ 		opengl_es();
+ 		window_server_fixes();
++		vsync27_install((uintptr_t)cache, length);
+ 		/*
+ 		 * brightness_fixes() is not used for now: with it backboardd no longer took our touch
+ 		 * screen service for its own ("still waiting for a main screen digitizer"), whether the

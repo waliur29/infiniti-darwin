@@ -527,8 +527,15 @@ REFS.md              Hardware / reference notes
 probe-v90/           Current probe launcher script + bootargs
                      (scripts only; older probe folders are removed
                      at every update — history is in STATUS/CHANGELOG)
+drivers/             Our driver source (touch/synaptics.c) + index
+configs/             board.dts, soc.dtsi, bootargs.txt (337 bytes)
+patches/             Our changes to upstream trees, as patches only:
+                     kernel/, loader/, libhakios/
+scripts/libhakios/   Dev scripts for the libhakios images
+docs/drivers.md      Per-driver gates, evidence and unknowns
+board.toml           Board definition (hardware vs software identity)
 uefi/KingMarkDxe/    Our DXE checkpoint / loader-launch driver source
-infiniti-ramboot-probe/board/   Board DTS files
+infiniti-ramboot-probe/board/   Board DTS files (same as configs/)
 windows-extract/     Firmware extract scripts (run on your own device)
 ```
 

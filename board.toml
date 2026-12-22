@@ -1,0 +1,42 @@
+# OnePlus 15 — infiniti board definition (RAM-only iOS boot port)
+# Hardware identity and software identity are recorded separately:
+# the test unit is PLK110 hardware converted to CPH2747 software.
+
+[board]
+name = "infiniti"
+device = "OnePlus 15"
+model = "PLK110"
+device_id = "OP611FL1"
+fastboot_product = "canoe"
+soc = "SM8850"
+soc_name = "Snapdragon 8 Elite Gen 5 (canoe)"
+bootloader = "must be unlocked"
+boot_mode = "ram-only"          # fastboot boot; no flash, no wipe
+profile = "iPhone12,1"          # iPhone19,7 identity not available; no fake identity
+
+[display]
+panel = "BOE AD296"
+width = 1272
+height = 2772
+framebuffer = "0xfc800000"
+panel_intf = "MDSS+0x18f000"
+
+[touch]
+controller = "Synaptics S3910"
+bus = "SPI (GENI, bitbang fallback)"
+driver = "drivers/touch/synaptics.c"
+proven = "v90 correct coordinates; Home Screen unlock video 2026-12-22"
+
+[gpu]
+name = "Adreno 840"
+proven = false
+
+[configs]
+board_dts = "configs/board.dts"
+soc_dtsi = "configs/soc.dtsi"
+bootargs = "configs/bootargs.txt"   # exactly 337 bytes; longer panicked (v73)
+
+[patches]
+kernel = "patches/kernel/infiniti-kernel.patch"
+loader = "patches/loader/infiniti-loader-and-overlay.patch"
+libhakios = "patches/libhakios/inject-v65.patch"

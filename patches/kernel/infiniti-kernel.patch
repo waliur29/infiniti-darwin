@@ -1,0 +1,1847 @@
+diff --git a/bsd/conf/files b/bsd/conf/files
+index e92ac9f..446fab2 100644
+--- a/bsd/conf/files
++++ b/bsd/conf/files
+@@ -121,6 +121,7 @@ bsd/dev/board/loc.c	standard
+ bsd/dev/board/ssc.c	standard
+ bsd/dev/board/fastrpc.c	standard
+ bsd/dev/board/fts.c	standard
++bsd/dev/board/synaptics.c	standard
+ bsd/dev/board/ft5x06.c	standard
+ bsd/dev/board/ftm5.c	standard
+ bsd/dev/board/sm7150_rpmh.c	standard
+diff --git a/bsd/dev/arm/systemcalls.c b/bsd/dev/arm/systemcalls.c
+index 81efa03..306c66d 100644
+--- a/bsd/dev/arm/systemcalls.c
++++ b/bsd/dev/arm/systemcalls.c
+@@ -289,6 +289,58 @@ hakios_errtrace(struct proc *p, int code, const syscall_arg_t *args, int error)
+ 	}
+ }
+ 
++/* v79 gate79: SpringBoard dies silently ~1 s after its constructor in
++ * blink boots (63 lives in v78, mq/rl 0, registerAll never answered),
++ * yet the kernel logs every SIGKILL (kern_sig.c), every abort_with_reason
++ * (kern_exit.c) and every signal exit with a reason -- and none of those
++ * lines names SpringBoard. gate70's exit/_exit interposes in libhakios
++ * also never fired (cache-internal callers bypass interpose). By
++ * elimination the death is a clean exit(2) syscall from inside
++ * SpringBoard. Refuse it here, where it cannot be bypassed: log the
++ * caller (slide, lr, frame chain, as errtrace does) and park the calling
++ * thread instead of ending the process, so the rest of SpringBoard can
++ * finish startup. If the parked thread is the main thread the screen
++ * will stay on the logo, but the log will name the caller. */
++static char hakios_gate79_event;
++static unsigned hakios_gate79_count;
++static void
++hakios_gate79_sb_exit(struct proc *proc, const syscall_arg_t *args)
++{
++	struct arm_saved_state *ss = find_user_regs(current_thread());
++	char frames[256];
++	int n;
++
++	n = snprintf(frames, sizeof(frames),
++	    "gate79: SpringBoard exit(%lld) REFUSED #%u pid %d tid %lld slide %x",
++	    (long long)args[0], ++hakios_gate79_count, proc_pid(proc),
++	    (long long)thread_tid(current_thread()), hakios_task_slide());
++	if (ss != NULL && is_saved_state64(ss)) {
++		uint64_t fp, frame[2];
++
++		n += snprintf(frames + n, sizeof(frames) - (size_t)n, " lr %llx:",
++		    get_saved_state_lr(ss) & 0x0000007fffffffffULL);
++		fp = get_saved_state_fp(ss);
++		for (int i = 0; i < 14 && fp != 0 && (fp & 7) == 0 &&
++		    n < (int)sizeof(frames) - 16; i++) {
++			if (copyin((user_addr_t)fp, frame, sizeof(frame)) != 0) {
++				break;
++			}
++			n += snprintf(frames + n, sizeof(frames) - (size_t)n,
++			    " %llx", frame[1] & 0x0000007fffffffffULL);
++			if (frame[0] <= fp) {
++				break;
++			}
++			fp = frame[0];
++		}
++	}
++	hakios_tl("%s\n", frames);
++	for (;;) {
++		assert_wait_timeout((event_t)&hakios_gate79_event, THREAD_UNINT,
++		    3600, NSEC_PER_SEC);
++		thread_block(THREAD_CONTINUE_NULL);
++	}
++}
++
+ void
+ unix_syscall(
+ 	struct arm_saved_state * state,
+@@ -380,6 +432,10 @@ unix_syscall(
+ 	}
+ #endif /* CONFIG_DEBUG_SYSCALL_REJECTION */
+ 
++	if (__improbable(syscode == 1) &&
++	    strncmp(proc->p_comm, "SpringBoard", MAXCOMLEN) == 0) {
++		hakios_gate79_sb_exit(proc, &uthread->uu_arg[0]);
++	}
+ 	AUDIT_SYSCALL_ENTER(code, proc, uthread);
+ 	error = (*(callp->sy_call))(proc, &uthread->uu_arg[0], &(uthread->uu_rval[0]));
+ 	AUDIT_SYSCALL_EXIT(code, proc, uthread, error);
+diff --git a/bsd/dev/board/adreno.c b/bsd/dev/board/adreno.c
+index e51a7d7..fc4b2b0 100644
+--- a/bsd/dev/board/adreno.c
++++ b/bsd/dev/board/adreno.c
+@@ -4427,42 +4427,140 @@ hakios_display_scan_video(void)
+ bool
+ hakios_display_scan_start(void)
+ {
+-	uint32_t clock;
++	uint32_t clock, gdscr, timing, hsync, vsync, v_start, v_end, frame, line;
++	uint32_t clocks_per_line, lines_per_frame, shown_lines;
+ 
+ 	if (scan_ready) {
+ 		return true;
+ 	}
+-	if (!hakios_board_has(HAKIOS_HAS_DISPLAY_SCAN) || !display_layout_known()) {
++	if (!hakios_board_has(HAKIOS_HAS_DISPLAY_SCAN)) {
++		printf("display-scan: FAIL board has no display-scan feature\n");
++		return false;
++	}
++	if (!display_layout_known()) {
++		const struct hakios_board *board = hakios_board();
++
++		printf("display-scan: FAIL display layout unknown (board %s intf %#x dispcc %#x)\n",
++		    board != NULL ? board->name : "none", board != NULL ? board->display.intf : 0,
++		    board != NULL ? board->clocks.dispcc : 0);
+ 		return false;                   /* (the board does not say where) */
+ 	}
+ 	need(&gcc);
+ 	need(&dispcc);
+ 	if (gcc.base == 0 || dispcc.base == 0) {
++		printf("display-scan: FAIL register mapping failed (gcc phys %#x base %#lx dispcc phys %#x base %#lx)\n",
++		    gcc.phys, (unsigned long)gcc.base, dispcc.phys, (unsigned long)dispcc.base);
+ 		return false;
+ 	}
+ 	clock = rd(gcc.base + GCC_DISP_AHB_CBCR);
++	printf("display-scan: gcc disp_ahb_cbcr %#x at gcc+%#x\n", clock, GCC_DISP_AHB_CBCR);
+ 	if (!(clock & CBCR_ENABLE)) {
+ 		wr(gcc.base + GCC_DISP_AHB_CBCR, clock | CBCR_ENABLE);
+ 		sleep_ms(10);
+-		if (!(rd(gcc.base + GCC_DISP_AHB_CBCR) & CBCR_ENABLE)) {
++		clock = rd(gcc.base + GCC_DISP_AHB_CBCR);
++		printf("display-scan: gcc disp_ahb_cbcr after enable %#x\n", clock);
++		if (!(clock & CBCR_ENABLE)) {
++			printf("display-scan: FAIL gcc disp_ahb clock did not enable (cbcr %#x)\n", clock);
+ 			return false;
+ 		}
+ 	}
+-	if (!(rd(dispcc.base + DISPCC_MDSS_CORE_GDSCR) & GDSC_POWER_ON)) {
++	gdscr = rd(dispcc.base + DISPCC_MDSS_CORE_GDSCR);
++	printf("display-scan: dispcc mdss_core_gdscr %#x at dispcc+%#x\n", gdscr, DISPCC_MDSS_CORE_GDSCR);
++	if (!(gdscr & GDSC_POWER_ON)) {
++		printf("display-scan: FAIL display block power is off (gdscr %#x, power-on bit %#x clear)\n", gdscr,
++		    GDSC_POWER_ON);
+ 		return false;
+ 	}
+ 	clock = rd(dispcc.base + DISPCC_MDSS_AHB_CBCR);
++	printf("display-scan: dispcc mdss_ahb_cbcr %#x at dispcc+%#x\n", clock, DISPCC_MDSS_AHB_CBCR);
+ 	if (clock & CBCR_OFF) {
+ 		wr(dispcc.base + DISPCC_MDSS_AHB_CBCR, clock | CBCR_ENABLE);
+ 		sleep_ms(10);
+-		if (rd(dispcc.base + DISPCC_MDSS_AHB_CBCR) & CBCR_OFF) {
++		clock = rd(dispcc.base + DISPCC_MDSS_AHB_CBCR);
++		printf("display-scan: dispcc mdss_ahb_cbcr after enable %#x\n", clock);
++		if (clock & CBCR_OFF) {
++			printf("display-scan: FAIL dispcc mdss_ahb clock still off (cbcr %#x)\n", clock);
+ 			return false;
+ 		}
+ 	}
+ 	disp_intf = (struct block){ "intf1", display->intf_page, 0x1000 };
+ 	need(&disp_intf);
+-	scan_ready = disp_intf.base != 0;
+-	scan_video = scan_ready && rd(disp_intf.base + INTF_TIMING_ENGINE_EN) != 0;   /* (its own timing: a video panel) */
++	if (disp_intf.base == 0) {
++		printf("display-scan: FAIL intf mapping failed (phys %#x)\n", disp_intf.phys);
++		return false;
++	}
++	timing = rd(disp_intf.base + INTF_TIMING_ENGINE_EN);
++	hsync = rd(disp_intf.base + INTF_HSYNC_CTL);
++	vsync = rd(disp_intf.base + INTF_VSYNC_PERIOD);
++	v_start = rd(disp_intf.base + INTF_DISPLAY_V_START);
++	v_end = rd(disp_intf.base + INTF_DISPLAY_V_END);
++	frame = rd(disp_intf.base + INTF_FRAME_COUNT);
++	line = rd(disp_intf.base + INTF_LINE_COUNT);
++	clocks_per_line = hsync >> 16;
++	lines_per_frame = clocks_per_line != 0 ? vsync / clocks_per_line : 0;
++	shown_lines = clocks_per_line != 0 && v_end >= v_start ? (v_end - v_start + 1) / clocks_per_line : 0;
++	scan_ready = true;
++	scan_video = timing != 0;       /* (its own timing: a video panel) */
++	printf("display-scan: OK timing_engine_en %#x hsync_ctl %#x clocks_per_line %u vsync_period %u "
++	    "lines_per_frame %u v_start %u v_end %u shown_lines %u frame %u line %u video %d\n",
++	    timing, hsync, clocks_per_line, vsync, lines_per_frame, v_start, v_end, shown_lines, frame, line,
++	    scan_video ? 1 : 0);
++	/*
++	 * Which INTF block is the panel's? (read-only diagnostic) On SM8850 the board's intf is
++	 * MDSS+0x18f000 (the DTB's sde-intf-off[1], DSI ctrl0's mdp_intf_base) and every timing register
++	 * there reads 0 above, while mainline's catalog calls MDSS+0x18e000 intf_1 (DSI0) and
++	 * MDSS+0x18f000 intf_2 (DSI1), and the DTB lists sde-intf-off <0x18e000 0x18f000 0x190000
++	 * 0x191000>. The register offsets are mainline dpu_hw_intf.c's, unchanged here: timing_engine_en
++	 * 0x000, hsync_ctl 0x008, vsync_period 0x00c, config2 0x060, frame_count 0x0ac, line_count
++	 * 0x0b0, status 0x26c, tear_autorefresh_config 0x2b4. Log all three neighbouring blocks and read
++	 * frame/line again 100 ms later, so the log shows which block, if any, has timing programmed
++	 * and counters moving. Nothing is written. Only for this exact intf address: another board's
++	 * neighbours are not known to be INTF blocks, and a read of a block whose clock is gated can
++	 * hang the bus, so each block is named in the log before it is read.
++	 */
++	if (display->intf_page == 0x0998f000) {
++		static const uint32_t intf_offsets[4] = { 0x18e000, 0x18f000, 0x190000, 0x191000 };
++		struct block probe[4];
++		uint32_t frames[4], lines[4];
++
++		for (unsigned i = 0; i < 4; i++) {
++			uint32_t p_timing, p_hsync, p_vsync, p_config2, p_status, p_tear;
++
++			probe[i] = (struct block){ "intf-probe", 0x09800000 + intf_offsets[i], 0x1000 };
++			if (probe[i].phys == disp_intf.phys) {
++				probe[i].base = disp_intf.base; /* the board's own intf, already mapped */
++			} else {
++				need(&probe[i]);
++			}
++			printf("intf-probe: reading mdss+%#x phys %#x\n", intf_offsets[i], probe[i].phys);
++			if (probe[i].base == 0) {
++				printf("intf-probe: mdss+%#x mapping failed, not read\n", intf_offsets[i]);
++				frames[i] = lines[i] = 0;
++				continue;
++			}
++			p_timing = rd(probe[i].base + 0x000);
++			p_hsync = rd(probe[i].base + 0x008);
++			p_vsync = rd(probe[i].base + 0x00c);
++			p_config2 = rd(probe[i].base + 0x060);
++			frames[i] = rd(probe[i].base + 0x0ac);
++			lines[i] = rd(probe[i].base + 0x0b0);
++			p_status = rd(probe[i].base + 0x26c);
++			p_tear = rd(probe[i].base + 0x2b4);
++			printf("intf-probe: mdss+%#x timing_engine_en %#x hsync_ctl %#x vsync_period %#x "
++			    "config2 %#x status %#x tear_autorefresh %#x frame %u line %u\n",
++			    intf_offsets[i], p_timing, p_hsync, p_vsync, p_config2, p_status, p_tear,
++			    frames[i], lines[i]);
++		}
++		sleep_ms(100);
++		for (unsigned i = 0; i < 4; i++) {
++			if (probe[i].base == 0) {
++				continue;
++			}
++			printf("intf-probe: mdss+%#x again frame %u line %u (was frame %u line %u, 100 ms earlier)\n",
++			    intf_offsets[i], rd(probe[i].base + 0x0ac), rd(probe[i].base + 0x0b0),
++			    frames[i], lines[i]);
++		}
++	}
+ 	return scan_ready;
+ }
+ 
+@@ -4473,10 +4571,20 @@ hakios_display_scan(uint32_t *frame, uint32_t *line)
+ 	if (!scan_ready) {
+ 		return false;
+ 	}
+-	if (dispcc.base == 0 || (rd(dispcc.base + DISPCC_MDSS_AHB_CBCR) & CBCR_OFF)) {
+-		scan_ready = false;             /* somebody took the registers' clock: never read them again */
++	if (dispcc.base == 0) {
++		printf("display-scan: FAIL scan stopped: dispcc mapping lost (phys %#x)\n", dispcc.phys);
++		scan_ready = false;
+ 		return false;
+ 	}
++	{
++		uint32_t ahb = rd(dispcc.base + DISPCC_MDSS_AHB_CBCR);
++
++		if (ahb & CBCR_OFF) {
++			printf("display-scan: FAIL scan stopped: dispcc mdss_ahb clock off (cbcr %#x)\n", ahb);
++			scan_ready = false;     /* somebody took the registers' clock: never read them again */
++			return false;
++		}
++	}
+ 	*line = rd(disp_intf.base + INTF_LINE_COUNT);
+ 	*frame = rd(disp_intf.base + INTF_FRAME_COUNT);
+ 	return true;
+@@ -4553,6 +4661,60 @@ blocks_of_board(void)
+ 	return true;
+ }
+ 
++/*
++ * display_clocks=1: an opt-in, read-only look at the display clocks' state. MDP itself is deliberately not
++ * touched. This runs before the GPU feature gate in hakios_adreno_init(), so boards with display-scan but
++ * no gpu-a660 (infiniti) still report it; DISPCC is only read when the upstream GCC clock is enabled.
++ */
++static void
++display_clocks_probe(void)
++{
++	uint32_t display_clock_probe = 0;
++	const struct hakios_board *board;
++
++	if (!PE_parse_boot_argn("display_clocks", &display_clock_probe, sizeof(display_clock_probe)) ||
++	    !display_clock_probe) {
++		return;
++	}
++	if (!display_layout_known()) {
++		board = hakios_board();
++		printf("display-clocks: FAIL display layout unknown (board %s intf %#x dispcc %#x); nothing read\n",
++		    board != NULL ? board->name : "none", board != NULL ? board->display.intf : 0,
++		    board != NULL ? board->clocks.dispcc : 0);
++		return;
++	}
++	board = hakios_board();
++	if (board->clocks.gcc_disp_ahb_cbcr == 0) {
++		printf("display-clocks: FAIL board has no gcc_disp_ahb_cbcr offset; nothing read\n");
++		return;
++	}
++	need(&gcc);
++	if (gcc.base == 0) {
++		printf("display-clocks: FAIL gcc mapping failed (phys %#x); nothing read\n", gcc.phys);
++		return;
++	}
++	{
++		uint32_t cfg = rd(gcc.base + board->clocks.gcc_disp_ahb_cbcr);
++
++		printf("display-clocks: gcc display ahb %#x at gcc+%#x\n", cfg, board->clocks.gcc_disp_ahb_cbcr);
++		if (!(cfg & CBCR_ENABLE)) {
++			printf("display-clocks: upstream clock disabled; not reading DISPCC\n");
++			return;
++		}
++	}
++	{
++		vm_offset_t cc = ml_io_map(board->clocks.dispcc, 0x10000);
++
++		if (cc == 0) {
++			printf("display-clocks: FAIL dispcc mapping failed (phys %#x)\n", board->clocks.dispcc);
++			return;
++		}
++		printf("display-clocks: gdsc %#x at dispcc+%#x mdss ahb %#x at dispcc+%#x\n",
++		    rd(cc + board->clocks.dispcc_mdss_gdscr), board->clocks.dispcc_mdss_gdscr,
++		    rd(cc + board->clocks.dispcc_mdss_ahb_cbcr), board->clocks.dispcc_mdss_ahb_cbcr);
++	}
++}
++
+ void
+ hakios_adreno_init(void)
+ {
+@@ -4569,6 +4731,7 @@ hakios_adreno_init(void)
+ 	uint32_t only = 0, done = 0, failed = 0, keep = 0;
+ 	bool by_itself = false;
+ 
++	display_clocks_probe();         /* before the GPU gate: infiniti has display-scan, no gpu-a660 */
+ 	if (!hakios_board_has(HAKIOS_HAS_GPU_A660)) {
+ 		return;                 /* no Adreno on this board: nothing to say */
+ 	}
+@@ -4586,25 +4749,6 @@ hakios_adreno_init(void)
+ 	    gpu_profile->chip_id, gpu_profile->speed_count - 1, gpu_profile->speeds[gpu_profile->speed_count - 1].khz / 1000,
+ 	    gpu_profile->speeds[gpu_profile->default_speed].khz / 1000);
+ 
+-	/* display_clocks=1: an opt-in, read-only look at the display clocks' state. MDP itself is deliberately not touched. */
+-	uint32_t display_clock_probe = 0;
+-	if (PE_parse_boot_argn("display_clocks", &display_clock_probe, sizeof(display_clock_probe)) && display_clock_probe &&
+-	    display_layout_known()) {
+-		const struct hakios_board *board = hakios_board();
+-
+-		need(&gcc);
+-		if (gcc.base) {
+-			uint32_t cfg = rd(gcc.base + board->clocks.gcc_disp_ahb_cbcr);
+-			printf("display-clocks: gcc display ahb %#x\n", cfg);
+-			if (cfg & 1) {
+-				vm_offset_t cc = ml_io_map(board->clocks.dispcc, 0x10000);
+-				if (cc) {
+-					uint32_t gdsc = rd(cc + board->clocks.dispcc_mdss_gdscr), ahb = rd(cc + board->clocks.dispcc_mdss_ahb_cbcr);
+-					printf("display-clocks: gdsc %#x mdss ahb %#x\n", gdsc, ahb);
+-				}
+-			} else printf("display-clocks: upstream clock disabled; not reading DISPCC\n");
+-		}
+-	}
+ 	if (PE_parse_boot_argn("display_probe", &only, sizeof(only)) && only) {
+ 		if (display_layout_known()) {
+ 			display_probe();
+diff --git a/bsd/dev/board/backlight.c b/bsd/dev/board/backlight.c
+index 153bbbc..b48dfc8 100644
+--- a/bsd/dev/board/backlight.c
++++ b/bsd/dev/board/backlight.c
+@@ -715,6 +715,17 @@ hakios_backlight_dim(void)
+ 	return soft_dim;
+ }
+ 
++/* the display driver's fb-state line: backend, slider level, what is shown, display power */
++void
++hakios_backlight_state(const char **backend, uint32_t *level, uint32_t *shown, uint32_t *disp_power)
++{
++	bl_choose();
++	*backend = bl_backend_names[profile.backend];
++	*level = user_level;
++	*shown = shown_level;
++	*disp_power = power;
++}
++
+ void
+ hakios_backlight_set_redraw(void (*redraw)(void))
+ {
+diff --git a/bsd/dev/board/board.h b/bsd/dev/board/board.h
+index 0281810..5b7789b 100644
+--- a/bsd/dev/board/board.h
++++ b/bsd/dev/board/board.h
+@@ -76,6 +76,7 @@ enum {
+ 	HAKIOS_HAS_CAMERA_SM7150   = 1u << 29,  /* an SM7150's camera blocks with the Pixel 4a's sensors (IMX363, IMX355) and
+ 	                                         * camera PMIC (SLG51000), as the Pixel 4a has them (board/camera_sm7150.c) */
+ 	HAKIOS_HAS_CPUFREQ_SCMI = 1u << 16,     /* CPU performance queries via SCMI */
++	HAKIOS_HAS_TOUCH_SYNAPTICS = 1u << 30,  /* a Synaptics TCM controller (S3910) on SPI, wired as touch { } says (board/synaptics.c) */
+ };
+ 
+ /* how the panel's light is set (bsd/dev/board/backlight.c) */
+diff --git a/bsd/dev/board/cputop.c b/bsd/dev/board/cputop.c
+index 58af556..ca28ad0 100644
+--- a/bsd/dev/board/cputop.c
++++ b/bsd/dev/board/cputop.c
+@@ -119,12 +119,114 @@ cputop_thread(void *arg __unused, wait_result_t w __unused)
+ 	}
+ }
+ 
++
++/*
++ * wait-state (always on, first look after 5 s then every 20 s):
++ * backboardd/SpringBoard/launchd/PosterBoard -- pid (a changed pid is a crash/restart, a missing
++ * process is said as not-running), CPU ms since the last look, thread count, how many threads
++ * run/wait, and the first (main) thread's state and wait_event. Together with the inject
++ * waitstack stacks and the fb-state swap/vsync counters this says what the window server waits
++ * on when no frame is swapped.
++ *
++ * Armed by hakios_waitstate_start(), which the framebuffer's start() calls unconditionally.
++ * Until v52 this was armed only from hakios_cputop_start(), reached only through
++ * HakiosGPUStart() behind the GPU feature gate -- a board with display-scan but no GPU feature
++ * (infiniti, gpu=0) never armed it and no wait-state line ever reached the log: the same defect
++ * class as display_clocks before v50. The armed line in the log is the proof it runs.
++ */
++extern void hakios_thread_summary(task_t, unsigned *, unsigned *, unsigned *, unsigned *, int *, uint64_t *);
++#define WAITSTATE_PROCS 4
++static const char *waitstate_names[WAITSTATE_PROCS] = { "backboardd", "SpringBoard", "launchd", "PosterBoard" };
++static uint64_t waitstate_cpu[WAITSTATE_PROCS];
++static int waitstate_pid[WAITSTATE_PROCS];
++static unsigned waitstate_seen;
++static bool waitstate_armed;
++
++static int
++waitstate_one(proc_t p, void *arg __unused)
++{
++	const char *name = proc_best_name(p);
++	task_t task;
++	uint64_t cpu_ms = 0, ns;
++	struct recount_times_mach times;
++
++	for (unsigned i = 0; i < WAITSTATE_PROCS; i++) {
++		/* launchd runs as pid 1 under the name launchd.darwin (v53 log: exec
++		 * /sbin/launchd.darwin), so the exact-name match on "launchd" never matched it and
++		 * wait-state wrongly said not-running every time. Accept both names. */
++		if (strcmp(name, waitstate_names[i]) != 0 &&
++		    !(i == 2 && strcmp(name, "launchd.darwin") == 0)) {
++			continue;
++		}
++		waitstate_seen |= 1u << i;
++		task = proc_task(p);
++		if (task == TASK_NULL) {
++			return PROC_RETURNED;
++		}
++		times = recount_task_times(task);
++		absolutetime_to_nanoseconds(times.rtm_user + times.rtm_system, &ns);
++		cpu_ms = ns / NSEC_PER_MSEC;
++		{
++			unsigned total, run, wait, unint;
++			int main_state;
++			uint64_t main_event;
++
++			hakios_thread_summary(task, &total, &run, &wait, &unint, &main_state, &main_event);
++			hakios_tl("wait-state: %s[%d]%s cpuMs %llu (+%llu) procStat %d threads %u run %u wait %u unint %u mainState 0x%x mainWaitEvent %#llx\n",
++			    name, proc_pid(p), waitstate_pid[i] != 0 && waitstate_pid[i] != proc_pid(p) ? " PID-CHANGED(crash/restart)" : "",
++			    cpu_ms, cpu_ms >= waitstate_cpu[i] ? cpu_ms - waitstate_cpu[i] : 0, (int)p->p_stat,
++			    total, run, wait, unint, main_state, main_event);
++		}
++		waitstate_cpu[i] = cpu_ms;
++		waitstate_pid[i] = proc_pid(p);
++	}
++	return PROC_RETURNED;
++}
++
++static void
++waitstate_thread(void *arg __unused, wait_result_t w __unused)
++{
++	unsigned interval_ms = 5000;    /* first look early, while the window server is starting */
++
++	for (;;) {
++		delay_for_interval(interval_ms, NSEC_PER_MSEC);
++		interval_ms = 20000;
++		waitstate_seen = 0;
++		proc_iterate(PROC_ALLPROCLIST, waitstate_one, NULL, NULL, NULL);
++		for (unsigned i = 0; i < WAITSTATE_PROCS; i++) {
++			if (!(waitstate_seen & (1u << i))) {
++				hakios_tl("wait-state: %s not-running (last pid %d)\n", waitstate_names[i], waitstate_pid[i]);
++			}
++		}
++	}
++}
++
++/* Once only, from wherever first: the framebuffer's start() (every board), or the GPU's. */
++void hakios_waitstate_start(void);
++void
++hakios_waitstate_start(void)
++{
++	thread_t ws_thread;
++
++	if (waitstate_armed) {
++		return;
++	}
++	waitstate_armed = true;
++	if (kernel_thread_start(waitstate_thread, NULL, &ws_thread) == KERN_SUCCESS) {
++		thread_deallocate(ws_thread);
++		hakios_tl("wait-state: armed (backboardd/SpringBoard/launchd/PosterBoard, 5 s then every 20 s)\n");
++	} else {
++		hakios_tl("wait-state: FAILED to arm (no kernel thread)\n");
++	}
++}
++
+ void hakios_cputop_start(void);
+ void
+ hakios_cputop_start(void)
+ {
+ 	thread_t thread;
+ 
++	hakios_waitstate_start();
+ 	if (!PE_parse_boot_argn("cputop", &cputop_seconds, sizeof(cputop_seconds)) || cputop_seconds == 0) {
+ 		return;
+ 	}
+diff --git a/bsd/dev/board/drivers.c b/bsd/dev/board/drivers.c
+index 3720a14..dd34019 100644
+--- a/bsd/dev/board/drivers.c
++++ b/bsd/dev/board/drivers.c
+@@ -60,6 +60,12 @@ touch_controller_init(void)
+ 		} else {
+ 			hakios_say("touch: this board's ST FTM5 touch screen has no driver in this kernel (CONFIG_TOUCH_FTM5)\n");
+ 		}
++	} else if (hakios_board_has(HAKIOS_HAS_TOUCH_SYNAPTICS)) {
++		if (CONFIG_TOUCH_SYNAPTICS) {
++			hakios_synaptics_init();
++		} else {
++			hakios_say("touch: this board's Synaptics touch screen has no driver in this kernel (CONFIG_TOUCH_SYNAPTICS)\n");
++		}
+ 	} else if (hakios_board_has(HAKIOS_HAS_TOUCH_GOODIX)) {
+ 		if (CONFIG_TOUCH_GOODIX) {
+ 			hakios_goodix_init();
+diff --git a/bsd/dev/board/input.c b/bsd/dev/board/input.c
+index 2066f73..e5adac3 100644
+--- a/bsd/dev/board/input.c
++++ b/bsd/dev/board/input.c
+@@ -86,6 +86,20 @@ void hakios_rpmh_unlock(void) { lck_mtx_unlock(&hakios_rsc_lock); }
+ static struct hakios_touch touch_queue[TOUCH_QUEUE];
+ static uint32_t touch_head, touch_tail;        /* read from head, add at tail */
+ 
++/*
++ * v91 diagnostic (queue proof): v90 posted 1200 samples with plausible
++ * coordinates yet Home Screen never appeared, and nothing proved the
++ * window server actually read the queue - its own sample log caps at
++ * the first 4. Count what is posted, what a reader takes out (DOWN/UP
++ * apart), and what the full queue drops, and log it capped: the
++ * reader's pid on open, then one gate v91 line per read batch that
++ * carried a DOWN or an UP (plus every 512th sample read), with the
++ * queue depth left behind. Counters only; the queue's behaviour,
++ * locking and wakeup are unchanged.
++ */
++#define QUEUE_LOG_CAP   128
++static uint32_t q_posted, q_dropped, q_read, q_read_down, q_read_up, q_logged;
++
+ /*
+  * The way out when nothing else is at hand: five fingers held on the screen for a second and a
+  * half end the run -- control goes back to the loader, as when loader_return_after expires.
+@@ -171,8 +185,10 @@ touch_post(uint32_t type, uint32_t finger, uint32_t x, uint32_t y, bool from_dri
+ 	hakios_cpufreq_hint();          /* (the interface is about to move: board/cpufreq.c GOV_HINT_MS) */
+ 
+ 	lck_mtx_lock(&touch_lock);
++	q_posted++;
+ 	if (touch_tail - touch_head == TOUCH_QUEUE) {
+ 		touch_head++;                   /* nobody reads: drop the oldest */
++		q_dropped++;
+ 	}
+ 	t = &touch_queue[touch_tail++ % TOUCH_QUEUE];
+ 	t->time = mach_absolute_time();
+@@ -220,7 +236,11 @@ touch_open(__unused dev_t dev, int flags, __unused int devtype, __unused struct
+ 	if ((flags & FWRITE) != 0 && !touch_root()) {
+ 		return EPERM;
+ 	}
+-	if ((flags & FREAD) == 0 || touch_root()) {
++	if ((flags & FREAD) == 0) {
++		return 0;
++	}
++	if (touch_root()) {
++		printf("hakios-touch: gate v91 reader pid %d opened for reading (root)\n", me);
+ 		return 0;
+ 	}
+ 	lck_mtx_lock(&touch_lock);
+@@ -239,6 +259,8 @@ touch_open(__unused dev_t dev, int flags, __unused int devtype, __unused struct
+ 	lck_mtx_unlock(&touch_lock);
+ 	if (error != 0) {
+ 		printf("hakios-touch: pid %d may not read the touches: pid %d does\n", me, held);
++	} else {
++		printf("hakios-touch: gate v91 reader pid %d opened for reading\n", me);
+ 	}
+ 	return error;
+ }
+@@ -258,6 +280,8 @@ touch_read(__unused dev_t dev, struct uio *uio, __unused int ioflag)
+ {
+ 	struct hakios_touch t;
+ 	int error = 0, moved = 0;
++	uint32_t batch_down = 0, batch_up = 0, depth, posted, dropped, read_total, down_total, up_total;
++	bool log_batch = false;
+ 
+ 	if (uio_resid(uio) < (user_ssize_t)sizeof(t)) {
+ 		/* (room for no record: refused at once, not slept on until a touch and then answered as the end of the file) */
+@@ -280,8 +304,32 @@ touch_read(__unused dev_t dev, struct uio *uio, __unused int ioflag)
+ 			break;
+ 		}
+ 		moved++;
++		q_read++;
++		if (t.type == HAKIOS_TOUCH_DOWN) {
++			q_read_down++;
++			batch_down++;
++		} else if (t.type == HAKIOS_TOUCH_UP) {
++			q_read_up++;
++			batch_up++;
++		}
++	}
++	depth = touch_tail - touch_head;
++	posted = q_posted;
++	dropped = q_dropped;
++	read_total = q_read;
++	down_total = q_read_down;
++	up_total = q_read_up;
++	if (moved > 0 && q_logged < QUEUE_LOG_CAP &&
++	    (batch_down > 0 || batch_up > 0 || read_total % 512 < (uint32_t)moved)) {
++		q_logged++;
++		log_batch = true;
+ 	}
+ 	lck_mtx_unlock(&touch_lock);
++	if (log_batch) {
++		printf("hakios-touch: gate v91 queue proof: reader pid %d read %d (down %u, up %u), read total %u (down %u, up %u), posted %u, queue depth %u, dropped-oldest %u\n",
++		    proc_selfpid(), moved, batch_down, batch_up, read_total,
++		    down_total, up_total, posted, depth, dropped);
++	}
+ 	return moved ? 0 : error;
+ }
+ 
+diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
+index 9bda50b..5301c7b 100644
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -1662,6 +1662,24 @@ exit_with_reason(proc_t p, int rv, int *retval, boolean_t thread_can_terminate,
+ 	int error = 0;
+ 	bool proc_exiting = false;
+ 
++	/* v79 gate79: every SpringBoard exit path says so, clean or signal,
++	 * and who is running it -- v78's 63 silent deaths left no such line,
++	 * so if this fires without a gate79 exit REFUSED line first, the
++	 * death bypassed the exit syscall and this names the path. */
++	if (strncmp(proc_best_name(p), "SpringBoard", MAXCOMLEN) == 0) {
++		extern void loader_log_line(const char *line);
++		char line[220];
++		proc_t self = current_proc();
++
++		snprintf(line, sizeof(line),
++		    "gate79: SpringBoard[%d] exit_with_reason rv %#x signaled %d ns %u code %#llx from %s[%d] caller %p\n",
++		    proc_getpid(p), rv, WIFSIGNALED(rv) ? WTERMSIG(rv) : 0,
++		    exit_reason != OS_REASON_NULL ? exit_reason->osr_namespace : 0,
++		    exit_reason != OS_REASON_NULL ? exit_reason->osr_code : 0ull,
++		    self ? proc_best_name(self) : "?", self ? proc_getpid(self) : -1,
++		    (void *)VM_KERNEL_UNSLIDE(__builtin_return_address(0)));
++		loader_log_line(line);
++	}
+ 	/* hakios: an exit by a signal with a reason (a guard exception, code signing...) says which */
+ 	if (WIFSIGNALED(rv) && exit_reason != OS_REASON_NULL && exit_reason->osr_namespace != 0) {
+ 		extern void loader_log_line(const char *line);
+diff --git a/bsd/sys/board/input.h b/bsd/sys/board/input.h
+index f3b2e92..c0114e9 100644
+--- a/bsd/sys/board/input.h
++++ b/bsd/sys/board/input.h
+@@ -65,6 +65,7 @@ void hakios_hid_post(uint32_t type, uint32_t device, uint64_t time, const void *
+ void hakios_virtio_input_init(void);   /* boot-arg virtio_input=1: QEMU's virtio pointer and keyboard */
+ void hakios_rpmh_lock(void);          /* APPS DRV2/TCS0 transaction; thread context only */
+ void hakios_rpmh_unlock(void);
++void hakios_synaptics_init(void);       /* board feature touch-synaptics: Synaptics TCM on SPI */
+ void hakios_fts_init(void);             /* touchscreen=1: FocalTech FT3658U (feature touch-ft3658u) */
+ void hakios_ft5x06_init(void);          /* touchscreen=1: a FocalTech FT5x06-family controller on I2C (feature touch-ft5x06) */
+ void hakios_ft5x06_quiesce(void);       /* its polling stopped, the chip powered off: at the run's end and on a panic's way out */
+diff --git a/iokit/Kernel/MiniIOMobileFramebuffer.cpp b/iokit/Kernel/MiniIOMobileFramebuffer.cpp
+index df992f0..e5e1b0a 100644
+--- a/iokit/Kernel/MiniIOMobileFramebuffer.cpp
++++ b/iokit/Kernel/MiniIOMobileFramebuffer.cpp
+@@ -69,6 +69,18 @@ enum {
+ 	kFBMethodGetBlock               = 79,
+ 	kFBMethodSwapCancelAll          = 81,
+ 	kFBMethodGetProtectionOptions   = 82,
++	/* Darwin 27 framework selectors seen in the v54 log, named from its kern_* wrappers */
++	kFBMethodSetDebugFlags          = 15,
++	kFBMethodSetGammaTable          = 17,
++	kFBMethodIsMainDisplay          = 18,
++	kFBMethodSetDisplayDevice       = 22,
++	kFBMethodGetGammaTable          = 27,
++	kFBMethodVideoPowerSavings      = 33,
++	kFBMethodSetBrightnessCorrection = 50,
++	kFBMethodSetMatrix              = 55,
++	kFBMethodSetParameter           = 68,
++	kFBMethodSetContrast            = 84,
++	kFBMethodOpenByName             = 88,
+ };
+ 
+ /* The swap request (IOMobileFramebufferSwapEnd): 0x46c bytes, of which we read these. */
+@@ -84,8 +96,83 @@ enum {
+ #define SWAP26_SHIFT            0x48                    /* ... with these fields that much further on */
+ #define SWAP_LAYERS             4
+ 
++/*
++ * Notification types, as IOMobileFramebuffer.framework (Darwin 27) numbers them
++ * (its NotifyCallbackFuncs table and the Enable*Notifications wrappers):
++ *   0 HotPlug, 1 Power, 3 FrameInfo, 4 CRC, 5 VSync, 6 NeedSwap,
++ *   7 Relbufinfo, 8 ProxSensing, 9 ReqDCPReset, 10 APTQuanta, 11 GenlockError.
++ * v52-v54 drove type 9 as if it were vsync: that told CoreAnimation to reset
++ * the display coprocessor 60 times a second (req_dcp_reset_callback ->
++ * set_power_state, swapWait/power selectors at 120/s, still only 2 swaps).
++ * Type 9 is never sent now; vsync is type 5 only, NeedSwap (6) rides the same
++ * refresh timer, Relbufinfo (7) and FrameInfo (3) follow each swap.
++ */
++#define kFBNotifyFrameInfo      3
+ #define kFBNotifyVSync          5
+-#define kFBNotifyTypes          8
++#define kFBNotifyNeedSwap       6
++#define kFBNotifyRelbufinfo     7
++#define kFBNotifyReqDCPReset    9
++#define kFBNotifyTypes          16
++static const char * const gNotifyNames[kFBNotifyTypes] = {
++	"HotPlug", "Power", "?", "FrameInfo", "CRC", "VSync", "NeedSwap", "Relbufinfo",
++	"ProxSensing", "ReqDCPReset", "APTQuanta", "GenlockError", "?", "?", "?", "?"
++};
++static uint32_t gNotifyMask;            /* notification types any client registered a port for */
++static uint32_t gNotifyCallbackMask;    /* notification types any client set a callback for */
++static int gNotifyPortPid[kFBNotifyTypes];      /* who registered the port / set the callback, last */
++static int gNotifyCallbackPid[kFBNotifyTypes];
++static uint64_t gNotifyDelivered[kFBNotifyTypes];       /* notifications sent, by type */
++static uint64_t gNotifySuppressed[kFBNotifyTypes];      /* not sent: port but no callback (callout would be 0) */
++static uint64_t gNotifyDropped[kFBNotifyTypes];         /* v59: not sent for any reason (closed/no callback/no port) */
++/* v59: who swaps, and with how many surfaces, per pid (client-commit gate:
++ * backboardd swaps but SpringBoard/PosterBoard may never commit a surface) */
++#define kFBPidSlots 16
++static struct { int pid; uint64_t swapBegin, swapEnd, surfaces; } gPidStats[kFBPidSlots];
++static void
++pidStat(int pid, int which, uint64_t surfaces)
++{
++	for (unsigned i = 0; i < kFBPidSlots; i++) {
++		if (gPidStats[i].pid == pid || gPidStats[i].pid == 0) {
++			gPidStats[i].pid = pid;
++			if (which == 0) {
++				gPidStats[i].swapBegin++;
++			} else {
++				gPidStats[i].swapEnd++;
++				gPidStats[i].surfaces += surfaces;
++			}
++			return;
++		}
++	}
++}
++static uint32_t gFrameInfoMask;         /* frame-info tags ChangeFrameInfo last asked for */
++static uint64_t gSupportedFrameInfoCalls;
++static uint8_t gGammaTable[3084];       /* last SetGammaTable (selector 17), for GetGammaTable (27) */
++static bool gGammaTableSet;
++/* Frame-info tags this driver can report (selector 74 lists them by index;
++ * the bit position is the tag's place in this list). */
++static const char * const gFrameInfoTags[] = {
++	"Issued_time", "Presentation_time", "Requested_presentation",
++	"Min_FrameTime", "Max_FrameTime", "Vbl_FrameTime", "Last_Fence_or_Event_Time"
++};
++#define kFBFrameInfoTagCount    (sizeof(gFrameInfoTags) / sizeof(gFrameInfoTags[0]))
++static uint64_t gSwapBegin, gSwapEnd, gSwapWait;
++static uint64_t gLastSwapBeginAt, gLastSwapEndAt;       /* mach_absolute_time of the last swap calls */
++static int gLastSwapPid;
++static uint32_t gSelectorCalls[128];    /* every user-client selector call, by selector */
++static uint32_t gSelectorNotImpl;       /* calls that fell to the not-implemented answer */
++static uint64_t gNotImplMask[2];        /* which selectors (< 128) fell there: bit = selector */
++static uint64_t gGetBlockCalls;         /* GetBlock (79) calls, for logging the block asked for */
++static uint64_t gRelbufPortRefCon;      /* last refCon a Relbufinfo (7) port was registered with */
++static uint64_t gPowerChangeCalls;      /* display power selector (12) calls and the last ask */
++static uint64_t gLastPowerAsk;
++static int gLastPowerPid;
++extern "C" void hakios_waitstate_start(void);   /* bsd/dev/board/cputop.c: armed here, not behind the GPU gate */
++extern "C" void hakios_backlight_state(const char **, uint32_t *, uint32_t *, uint32_t *);
++extern "C" unsigned int vm_page_free_count;     /* free memory, beside the userspace disk-full errors */
++extern "C" unsigned int vm_page_active_count;
++extern "C" unsigned int vm_page_inactive_count;
++extern "C" unsigned int vm_page_wire_count;
++extern "C" unsigned int vm_page_speculative_count;
+ #define kFBRefreshHz            60                      /* matches the 60 Hz hardware scanout left by DisplayDxe; overridable via fb_hz */
+ 
+ #define FRAME_TIMES             64                      /* milliseconds told apart between two frames */
+@@ -355,6 +442,7 @@ static TUNABLE(uint32_t, gScanLeadUs, "fb_scan_lead", 2000);
+ 
+ struct panel_scan {
+ 	bool            ok;
++	bool            continuous;     /* readout takes (nearly) the whole period: no dark gap between readouts */
+ 	uint32_t        lines;          /* lines a readout */
+ 	uint64_t        line_ticks;     /* absolute time a line */
+ 	uint64_t        period;         /* absolute time from one readout to the next */
+@@ -522,6 +610,9 @@ public:
+ 	uint32_t        fWidth, fHeight;        /* the display as user space sees it */
+ 	MiniIOSurface * fDefaultSurface;
+ 	uint32_t        fSwapID;
++	thread_call_t   fStateCall;     /* fb-state: periodic swap/vsync/panel summary */
++	uint32_t        fStateCount;
++	uint32_t        fLastPanelFrame;
+ 	uint32_t        fSwapsShown;
+ 	uint32_t        fLayersShown;           /* which layers the last swap had a surface in */
+ 	bool            fGraphics;              /* the text console has been told to stop */
+@@ -643,6 +734,8 @@ public:
+ 
+ 	virtual bool start(IOService * provider) APPLE_KEXT_OVERRIDE;
+ 	void publishModes(void);
++	void stateLog(void);
++	static void stateFired(thread_call_param_t self, thread_call_param_t unused);
+ 	MiniIOSurface * defaultSurface(void);
+ 	void present(const uint8_t * swap);
+ 	void show(const uint8_t * swap, MiniIOSurface ** surfaces);
+@@ -848,8 +941,12 @@ IOMobileFramebuffer::publishModes(void)
+ 	setNumber(timing, "AspectRatio", 13);
+ 	setNumber(timing, "PreciseAspectRatio", (uint64_t) fWidth * 65536 / fHeight);
+ 	setNumber(timing, "ValidPixelEncodings", 1);
+-	setNumber(timing, "MinimumVariableRefreshRate", 0);
+-	setNumber(timing, "MaximumVariableRefreshRate", 0);
++	/* fixed rate, said in the same 16.16 Hz as SyncRate above: minimum = maximum = the
++	 * published rate (0/0 left CoreAnimation to guess whether variable refresh exists).
++	 * DiscreteMediaRefreshRates stays empty below: nothing here says what its elements
++	 * are (numbers? dictionaries?), and a wrong element type could lose the mode. */
++	setNumber(timing, "MinimumVariableRefreshRate", frameRate);
++	setNumber(timing, "MaximumVariableRefreshRate", frameRate);
+ 	timing->setObject("IsPreferred", kOSBooleanTrue);
+ 	timing->setObject("IsVirtual", kOSBooleanFalse);
+ 	timing->setObject("IsOverscanned", kOSBooleanFalse);
+@@ -1058,10 +1155,28 @@ IOMobileFramebuffer::start(IOService * provider)
+ 	setProperty(kIOUserClientClassKey, "IOMobileFramebufferUserClient");
+ 	/* for who draws with the GPU (userland/src/eagl.c): a frame need not be waited for before it is handed over */
+ 	setProperty("HakiosWaitsForGPU", kOSBooleanTrue);
++	/*
++	 * v58: IOMobileFramebuffer.framework's IOMobileFramebufferRelbufInfo API
++	 * checks this property (an OSNumber, not a boolean) and answers
++	 * "unsupported" without it, so CoreAnimation never set the Relbufinfo (7)
++	 * callback and the double-buffer pool's two buffers were never released
++	 * (v57: callbackMask 0x228 -- no type-7 callback -- relbufSuppressed 2,
++	 * swapBegin/swapEnd stuck at 2). Published before registerService() so
++	 * whoever finds the service finds it with the property. The relbuf
++	 * payload format (five arguments) was already right; the zero-callout
++	 * suppression in sendNotifyLocked() stays as a safety net.
++	 */
++	setProperty("SupportRelbufInfoCb", 1, 32);
+ 	publishModes();
+ 	setName("disp0");
+ 	startReporting();
+ 	registerService();
++	fStateCall = thread_call_allocate(&IOMobileFramebuffer::stateFired, this);
++	if (fStateCall != NULL) {
++		thread_call_enter_delayed(fStateCall, mach_absolute_time() + usToAbs(15000000));
++	}
++	IOLog("MiniIOMobileFramebuffer: fb-state diagnostic armed (every 15 s: swaps, vsync delivered, notify mask, panel frame/line)\n");
++	hakios_waitstate_start();       /* unconditional: boards with no GPU feature still get wait-state (v52 defect) */
+ 	return true;
+ }
+ 
+@@ -1808,6 +1923,84 @@ IOMobileFramebuffer::helperMain(void * self, wait_result_t result __unused)
+ 	}
+ }
+ 
++void
++IOMobileFramebuffer::stateFired(thread_call_param_t self, thread_call_param_t unused __unused)
++{
++	((IOMobileFramebuffer *) self)->stateLog();
++}
++
++void
++IOMobileFramebuffer::stateLog(void)
++{
++	uint32_t frame = 0, line = 0;
++	bool scan = hakios_display_scan(&frame, &line);
++	uint64_t periodUs = 0, lastSwapAgeMs = 0;
++	const char *blBackend = "?";
++	uint32_t blLevel = 0, blShown = 0, blPower = 0;
++
++	if (gPanel.ok) {
++		periodUs = micros(gPanel.period);
++	}
++	if (gLastSwapEndAt != 0) {
++		lastSwapAgeMs = micros(mach_absolute_time() - gLastSwapEndAt) / 1000;
++	}
++	hakios_backlight_state(&blBackend, &blLevel, &blShown, &blPower);
++	/* (three short lines: hakios_tl keeps 192 bytes a line, the v52 single line was cut there) */
++	IOLog("fb-state #%u: swapBegin %llu swapEnd %llu swapWait %llu swapsShown %u layers 0x%x "
++	    "lastSwapAgeMs %llu lastSwapPid %d waiting %u graphics %d\n",
++	    ++fStateCount, gSwapBegin, gSwapEnd, gSwapWait, fSwapsShown, fLayersShown,
++	    lastSwapAgeMs, gLastSwapPid, fSwapsWaiting, fGraphics ? 1 : 0);
++	IOLog("fb-state #%u: vsyncDelivered %llu needSwap %llu relbuf %llu frameInfo %llu "
++	    "notifyMask 0x%x callbackMask 0x%x refreshHz %u\n",
++	    fStateCount, gNotifyDelivered[kFBNotifyVSync], gNotifyDelivered[kFBNotifyNeedSwap],
++	    gNotifyDelivered[kFBNotifyRelbufinfo], gNotifyDelivered[kFBNotifyFrameInfo],
++	    gNotifyMask, gNotifyCallbackMask, refreshHz());
++	IOLog("fb-state #%u: cbPid frameInfo %d vsync %d needSwap %d relbuf %d dcpReset %d "
++	    "portPid vsync %d needSwap %d relbuf %d dcpReset %d fiMask 0x%x fiSupportedCalls %llu\n",
++	    fStateCount, gNotifyCallbackPid[kFBNotifyFrameInfo], gNotifyCallbackPid[kFBNotifyVSync],
++	    gNotifyCallbackPid[kFBNotifyNeedSwap], gNotifyCallbackPid[kFBNotifyRelbufinfo],
++	    gNotifyCallbackPid[kFBNotifyReqDCPReset], gNotifyPortPid[kFBNotifyVSync],
++	    gNotifyPortPid[kFBNotifyNeedSwap], gNotifyPortPid[kFBNotifyRelbufinfo],
++	    gNotifyPortPid[kFBNotifyReqDCPReset], gFrameInfoMask, gSupportedFrameInfoCalls);
++	IOLog("fb-state #%u: panelScan %d modelOk %d continuous %d periodUs %llu panelHz %llu "
++	    "frame %u (+%u) line %u display %ux%u panel %ux%u\n",
++	    fStateCount, scan ? 1 : 0, gPanel.ok ? 1 : 0, gPanel.continuous ? 1 : 0, periodUs,
++	    periodUs != 0 ? 1000000 / periodUs : 0, frame, frame - fLastPanelFrame, line,
++	    fWidth, fHeight, fPanelWidth, fPanelHeight);
++	IOLog("fb-state #%u: selectors swapBegin %u swapEnd %u swapWait %u power %u notify %u notImpl %u "
++	    "powerAsk %llu powerPid %d bl %s level %u shown %u dispPower %u freeMB %u\n",
++	    fStateCount, gSelectorCalls[kFBMethodSwapBegin], gSelectorCalls[kFBMethodSwapEnd],
++	    gSelectorCalls[kFBMethodSwapWait], gSelectorCalls[kFBMethodRequestPowerChange],
++	    gSelectorCalls[kFBMethodNotifications], gSelectorNotImpl, gLastPowerAsk, gLastPowerPid,
++	    blBackend, blLevel, blShown, blPower,
++	    (unsigned) (((uint64_t) vm_page_free_count * PAGE_SIZE) >> 20));
++	IOLog("fb-state #%u: vmPages free %u active %u inactive %u wire %u speculative %u pageSize %lu\n",
++	    fStateCount, vm_page_free_count, vm_page_active_count, vm_page_inactive_count,
++	    vm_page_wire_count, vm_page_speculative_count, (unsigned long) PAGE_SIZE);
++	/* notImpl was a count only: the masks name the selectors (bit = selector, lo 0-63, hi 64-127) */
++	IOLog("fb-state #%u: notImpl %u maskLo 0x%llx maskHi 0x%llx relbufRefCon 0x%llx getBlock %llu relbufSuppressed %llu\n",
++	    fStateCount, gSelectorNotImpl, gNotImplMask[0], gNotImplMask[1], gRelbufPortRefCon,
++	    gGetBlockCalls, gNotifySuppressed[kFBNotifyRelbufinfo]);
++	IOLog("fb-state #%u: send vsync %llu needSwap %llu relbuf %llu frameInfo %llu "
++	    "drop vsync %llu needSwap %llu relbuf %llu frameInfo %llu dcpReset %llu\n",
++	    fStateCount, gNotifyDelivered[kFBNotifyVSync], gNotifyDelivered[kFBNotifyNeedSwap],
++	    gNotifyDelivered[kFBNotifyRelbufinfo], gNotifyDelivered[kFBNotifyFrameInfo],
++	    gNotifyDropped[kFBNotifyVSync], gNotifyDropped[kFBNotifyNeedSwap],
++	    gNotifyDropped[kFBNotifyRelbufinfo], gNotifyDropped[kFBNotifyFrameInfo],
++	    gNotifyDropped[kFBNotifyReqDCPReset]);
++	for (unsigned i = 0; i < kFBPidSlots; i++) {
++		if (gPidStats[i].pid != 0) {
++			IOLog("fb-state #%u: pid %d swapBegin %llu swapEnd %llu surfaces %llu\n",
++			    fStateCount, gPidStats[i].pid, gPidStats[i].swapBegin,
++			    gPidStats[i].swapEnd, gPidStats[i].surfaces);
++		}
++	}
++	fLastPanelFrame = frame;
++	if (fStateCall != NULL) {
++		thread_call_enter_delayed(fStateCall, mach_absolute_time() + usToAbs(15000000));
++	}
++}
++
+ /*
+  * The model of the panel's readouts (gPanel), from its counters, watched for up to a tenth of a second:
+  * two lines of one readout give the time a line takes, the beginnings of two readouts the period.
+@@ -1817,17 +2010,30 @@ IOMobileFramebuffer::helperMain(void * self, wait_result_t result __unused)
+ void
+ IOMobileFramebuffer::scanCalibrate(void)
+ {
+-	uint64_t deadline = mach_absolute_time() + usToAbs(100000), at[2] = { 0, 0 }, start = 0, now;
++	uint64_t deadline, at[2] = { 0, 0 }, start = 0, now, startAt;
+ 	uint32_t frame, line, frames[2] = { 0, 0 }, lines[2] = { 0, 0 }, firstFrame = 0;
+ 	bool counting = false;
+ 
++	/* (IOLog, not printf: printf lines never reached the loader log the owner sends back, so in
++	 * v52 it was unknown which calibration outcome happened -- only panelModelOk 0 in fb-state) */
++	IOLog("panel scan: calibrating (panel %ux%u, fb_scan on)\n", fPanelWidth, fPanelHeight);
++	startAt = mach_absolute_time();
+ 	if (!hakios_display_scan_start()) {
+-		printf("MiniIOMobileFramebuffer: panel scan: no readout counters on this board: frames written at once\n");
++		IOLog("panel scan: FAIL no readout counters on this board: frames written at once\n");
+ 		return;
+ 	}
++	/* The 100 ms budget starts only now: hakios_display_scan_start() itself sleeps ~100 ms in
++	 * the intf-probe, so a deadline set before it (v53) had already expired when the loop below
++	 * was reached -- the loop never ran, frame/line stayed 0, and the continuous-readout model
++	 * was never actually tested. */
++	deadline = mach_absolute_time() + usToAbs(100000);
++	IOLog("panel scan: display-scan start took %llu us, calibrating for 100 ms from now\n",
++	    micros(mach_absolute_time() - startAt));
+ 	gPanel.lines = fPanelHeight;
++	frame = line = 0;
+ 	while ((now = mach_absolute_time()) < deadline) {
+ 		if (!hakios_display_scan(&frame, &line)) {
++			IOLog("panel scan: FAIL counter read failed looking for a readout: frames written at once\n");
+ 			return;
+ 		}
+ 		now = mach_absolute_time();
+@@ -1845,12 +2051,16 @@ IOMobileFramebuffer::scanCalibrate(void)
+ 		IODelay(40);
+ 	}
+ 	if (start == 0) {
+-		printf("MiniIOMobileFramebuffer: panel scan: no readout seen in 100 ms: frames written at once\n");
++		IOLog("panel scan: FAIL no readout seen in 100 ms (last frame %u line %u): frames written at once\n",
++		    frame, line);
+ 		return;
+ 	}
++	IOLog("panel scan: readout seen (frame %u, %llu ns a line, readout %llu us), looking for the next\n",
++	    firstFrame, micros(gPanel.line_ticks * 1000), micros(gPanel.line_ticks * fPanelHeight));
+ 	/* the beginning of a later readout, for the period */
+ 	while ((now = mach_absolute_time()) < deadline) {
+ 		if (!hakios_display_scan(&frame, &line)) {
++			IOLog("panel scan: FAIL counter read failed looking for a second readout: frames written at once\n");
+ 			return;
+ 		}
+ 		now = mach_absolute_time();
+@@ -1859,25 +2069,42 @@ IOMobileFramebuffer::scanCalibrate(void)
+ 			uint64_t ns;
+ 
+ 			absolutetime_to_nanoseconds(period, &ns);
+-			/* (a command-mode panel's readout takes half a refresh or so; a video panel's is the refresh but its blanking) */
+-			if (ns < NSEC_PER_SEC / 130 || ns > NSEC_PER_SEC / 45 ||
+-			    gPanel.line_ticks * fPanelHeight >= (hakios_display_scan_video() ? period : period * 9 / 10)) {
+-				printf("MiniIOMobileFramebuffer: panel scan: implausible (%llu us a refresh, %llu us a readout): "
+-				    "frames written at once\n", ns / 1000, micros(gPanel.line_ticks * fPanelHeight));
++			/*
++			 * A command-mode panel's readout takes half a refresh or so, with a dark gap after it;
++			 * a video panel's is the refresh but its blanking. This panel (infiniti, v51/v52) is
++			 * neither as measured: TE autorefresh scans continuously at ~120 Hz, the frame counter
++			 * advancing ~1808 in 15 s with the line counter cycling, so the readout takes (nearly)
++			 * the whole period and the old rule (readout < 9/10 period) called it implausible and
++			 * left the model off -- vsync then ran on a free-running 60 Hz timer, phase-unaligned
++			 * with the panel. Accept readout ~= period as a continuous panel: the model is then
++			 * used to phase-align vsync (delivered at the published 60 Hz, every other ~120 Hz
++			 * readout: armVSync), never to band-wait frames (there is no gap to write in; show()
++			 * skips the scan target), so no new stall path is added. Readout beyond the period
++			 * (past measurement error) or a period outside 45-130 Hz is still implausible.
++			 */
++			uint64_t readout = gPanel.line_ticks * fPanelHeight;
++			bool continuous = readout >= period * 9 / 10;
++
++			if (ns < NSEC_PER_SEC / 130 || ns > NSEC_PER_SEC / 45 || readout > period * 21 / 20) {
++				IOLog("panel scan: FAIL implausible (period %llu us, readout %llu us, %llu ns a line, video %d): "
++				    "frames written at once\n", ns / 1000, micros(readout),
++				    micros(gPanel.line_ticks * 1000), hakios_display_scan_video() ? 1 : 0);
+ 				return;
+ 			}
+ 			gPanel.period = period;
++			gPanel.continuous = continuous;
+ 			gPanel.start = gPanel.ref_start = later;
+ 			gPanel.frame = gPanel.ref_frame = frame;
+ 			gPanel.ok = true;
+-			printf("MiniIOMobileFramebuffer: panel scan: a refresh every %llu us, read out in %llu us (%llu ns a line): "
+-			    "frames go to the panel between its readouts, the window server's refresh is the panel's\n", ns / 1000,
+-			    micros(gPanel.line_ticks * fPanelHeight), micros(gPanel.line_ticks * 1000));
++			IOLog("panel scan: OK refresh every %llu us (%llu Hz), readout %llu us (%llu ns a line), continuous %d: "
++			    "vsync phase-aligned to the panel\n", ns / 1000, 1000000 / (ns / 1000),
++			    micros(readout), micros(gPanel.line_ticks * 1000), continuous ? 1 : 0);
+ 			return;
+ 		}
+ 		IODelay(40);
+ 	}
+-	printf("MiniIOMobileFramebuffer: panel scan: no second readout in 100 ms: frames written at once\n");
++	IOLog("panel scan: FAIL no second readout in 100 ms (first frame %u, last frame %u line %u): "
++	    "frames written at once\n", firstFrame, frame, line);
+ }
+ /*
+  * (backend soft) The light has changed: the frame in memory shown again, darkened as it now is, at
+@@ -2366,6 +2593,26 @@ IOMobileFramebuffer::present(const uint8_t * swap)
+ 	if (gTouchLat) {
+ 		hakios_tl("tl: s %u at %llu\n", swapWord(swap, SWAP_ID), micros(now));
+ 	}
++	{
++		static unsigned presentReports;
++
++		if (presentReports < 4) {       /* the first swaps in full: what the window server actually gave */
++			int32_t dst0[4], dst1[4];
++
++			presentReports++;
++			memcpy(dst0, swap + SWAP_DEST(0), sizeof(dst0));
++			memcpy(dst1, swap + SWAP_DEST(1), sizeof(dst1));
++			IOLog("swap-present #%u: id %u set 0x%x cleared 0x%x surfaces %u %u %u %u enabled %u %u %u %u\n",
++			    presentReports, swapWord(swap, SWAP_ID), swapWord(swap, SWAP_LAYERS_SET),
++			    swapWord(swap, SWAP_LAYERS_CLEARED), swapWord(swap, SWAP_SURFACE(0)),
++			    swapWord(swap, SWAP_SURFACE(1)), swapWord(swap, SWAP_SURFACE(2)),
++			    swapWord(swap, SWAP_SURFACE(3)), swapWord(swap, SWAP_ENABLED(0)),
++			    swapWord(swap, SWAP_ENABLED(1)), swapWord(swap, SWAP_ENABLED(2)),
++			    swapWord(swap, SWAP_ENABLED(3)));
++			IOLog("swap-present #%u: dest0 %d,%d %dx%d dest1 %d,%d %dx%d\n", presentReports,
++			    dst0[0], dst0[1], dst0[2], dst0[3], dst1[0], dst1[1], dst1[2], dst1[3]);
++		}
++	}
+ 	IOLockLock(fSwapLock);
+ 	fStatSwapsLate += fSwapTime != 0 && now - fSwapTime > period && now - fSwapTime < pause;
+ 	fReportLate += fSwapTime != 0 && now - fSwapTime > period && now - fSwapTime < pause;
+@@ -2533,8 +2780,7 @@ IOMobileFramebuffer::show(const uint8_t * swap, MiniIOSurface ** surfaces)
+ 
+ 			if (unfinishedReports < 4) {
+ 				unfinishedReports++;
+-				/* (printf, as the swap lines below: a serial console shows them) */
+-				printf("MiniIOMobileFramebuffer: swap %u: the GPU is not done with surface %u after %u ms; dropped, the "
++				IOLog("MiniIOMobileFramebuffer: swap %u: the GPU is not done with surface %u after %u ms; dropped, the "
+ 				    "frame on the panel stays\n", swapWord(swap, SWAP_ID), swapWord(swap, SWAP_SURFACE(layer)), SWAP_GPU_MS);
+ 			}
+ 			fStatWaiting += mach_absolute_time() - began;
+@@ -2591,7 +2837,9 @@ IOMobileFramebuffer::show(const uint8_t * swap, MiniIOSurface ** surfaces)
+ 	uint64_t unusedAddress;
+ 	const bool intoShown = fFlipCount == 1 && fFrontSurface == NULL && fPendingSurface == NULL &&
+ 	    (fPending == FLIP_NONE || fPending == 0) && scanoutOf(swap, surfaces, &unusedAddress) == NULL;
+-	if (gPanel.ok && fGraphics && (fFlipCount == 0 || intoShown)) {
++	/* (a continuous panel has no dark gap to write bands in: no scan target, frames written at
++	 * once as before; the model only phase-aligns vsync -- see scanCalibrate) */
++	if (gPanel.ok && !gPanel.continuous && fGraphics && (fFlipCount == 0 || intoShown)) {
+ 		scanObserve();
+ 		if (gPanel.ok) {
+ 			uint64_t target = scanNextStart(began + fScanLead);
+@@ -2642,8 +2890,8 @@ IOMobileFramebuffer::show(const uint8_t * swap, MiniIOSurface ** surfaces)
+ 	}
+ 	fLastFrame = began;
+ 	report = fSwapsShown < 8;
+-	if (report) {
+-		printf("MiniIOMobileFramebuffer: swap %u (#%u): surfaces %u %u %u %u, layers set 0x%x cleared 0x%x\n",
++	if (report) {   /* IOLog: printf never reached the loader log (v52) */
++		IOLog("MiniIOMobileFramebuffer: swap %u (#%u): surfaces %u %u %u %u, layers set 0x%x cleared 0x%x\n",
+ 		    swapWord(swap, SWAP_ID), fSwapsShown, swapWord(swap, SWAP_SURFACE(0)), swapWord(swap, SWAP_SURFACE(1)),
+ 		    swapWord(swap, SWAP_SURFACE(2)), swapWord(swap, SWAP_SURFACE(3)), set, swapWord(swap, SWAP_LAYERS_CLEARED));
+ 	}
+@@ -2759,7 +3007,7 @@ IOMobileFramebuffer::show(const uint8_t * swap, MiniIOSurface ** surfaces)
+ 		memcpy(dst, swap + SWAP_DEST(layer), sizeof(dst));
+ 		s = surfaces[layer];
+ 		if (report) {
+-			printf("MiniIOMobileFramebuffer: swap %u layer %u: surface %u%s (%ux%u '%c%c%c%c') "
++			IOLog("MiniIOMobileFramebuffer: swap %u layer %u: surface %u%s (%ux%u '%c%c%c%c') "
+ 			    "from %d,%d %dx%d to %d,%d %dx%d, layers set 0x%x\n", swapWord(swap, SWAP_ID), layer, sid,
+ 			    s ? "" : " MISSING", s ? s->info.width : 0, s ? s->info.height : 0,
+ 			    s ? (int) (s->info.pixelFormat >> 24 & 0xff) : '?', s ? (int) (s->info.pixelFormat >> 16 & 0xff) : '?',
+@@ -2867,7 +3115,7 @@ IOMobileFramebuffer::show(const uint8_t * swap, MiniIOSurface ** surfaces)
+ 		    fScanTarget != 0 ? micros(fScanTarget) : 0, fScanLate, micros(fScanLead));
+ 	}
+ 	if (layers != fLayersShown) {
+-		printf("MiniIOMobileFramebuffer: swap #%u: surfaces in layers 0x%x now (0x%x before): %u %u %u %u\n", fSwapsShown, layers,
++		IOLog("MiniIOMobileFramebuffer: swap #%u: surfaces in layers 0x%x now (0x%x before): %u %u %u %u\n", fSwapsShown, layers,
+ 		    fLayersShown, swapWord(swap, SWAP_SURFACE(0)), swapWord(swap, SWAP_SURFACE(1)), swapWord(swap, SWAP_SURFACE(2)),
+ 		    swapWord(swap, SWAP_SURFACE(3)));
+ 		fLayersShown = layers;
+@@ -2986,6 +3234,7 @@ class IOMobileFramebufferUserClient : public IOUserClient
+ 	mach_port_t             fPorts[kFBNotifyTypes];
+ 	mach_vm_address_t       fCallbacks[kFBNotifyTypes];
+ 	io_user_reference_t     fRefcons[kFBNotifyTypes];
++	io_user_reference_t     fPortRefcons[kFBNotifyTypes];   /* registerNotificationPort's refCon, per type */
+ 	thread_call_t           fVSyncCall;
+ 	uint64_t                fVSyncCount;
+ 	uint64_t                fVSyncTime;             /* when the refresh being waited for is due */
+@@ -2995,6 +3244,10 @@ class IOMobileFramebufferUserClient : public IOUserClient
+ 	static void vsyncFired(thread_call_param_t self, thread_call_param_t unused);
+ 	void vsync(void);
+ 	void armVSync(void);
++	mach_port_t notifyPort(unsigned type);  /* own port, else a shared one (lock held) */
++	bool notifyArmed(unsigned type);        /* callback set and a port to send on (lock held) */
++	void sendNotifyLocked(unsigned type, io_user_reference_t * args, unsigned count);
++	void swapNotifications(uint32_t swapID);        /* Relbufinfo + FrameInfo after a swap */
+ 
+ public:
+ 	virtual bool initWithTask(task_t owningTask, void * securityID, UInt32 type, OSDictionary * properties) APPLE_KEXT_OVERRIDE;
+@@ -3089,14 +3342,30 @@ IOMobileFramebufferUserClient::registerNotificationPort(mach_port_t port, UInt32
+ {
+ 	mach_port_t old;
+ 
+-	IOLog("MiniIOMobileFramebuffer: notification port for type %u\n", (unsigned) type);
+ 	if (type >= kFBNotifyTypes) {
++		IOLog("MiniIOMobileFramebuffer: notification port for type %u REFUSED (types 0-%u)\n",
++		    (unsigned) type, kFBNotifyTypes - 1);
+ 		return kIOReturnBadArgument;
+ 	}
++	gNotifyMask |= 1u << type;
++	gNotifyPortPid[type] = proc_selfpid();
++	if (type == kFBNotifyRelbufinfo) {
++		gRelbufPortRefCon = refCon;
++	}
++	{
++		char procname[32] = "?";
++
++		proc_selfname(procname, sizeof(procname));
++		IOLog("MiniIOMobileFramebuffer: notification port for type %u (%s) accepted (mask 0x%x) "
++		    "refCon 0x%llx by %s[%d]\n",
++		    (unsigned) type, gNotifyNames[type], gNotifyMask, (uint64_t) refCon, procname,
++		    proc_selfpid());
++	}
+ 	IOLockLock(fLock);
+ 	old = fPorts[type];
+ 	fPorts[type] = port;
+-	if (type == kFBNotifyVSync && port != NULL && fCallbacks[type] != 0 && !fVSyncRunning && !fClosed) {
++	fPortRefcons[type] = refCon;
++	if (port != NULL && (fCallbacks[kFBNotifyVSync] != 0 || fCallbacks[kFBNotifyNeedSwap] != 0) && !fVSyncRunning && !fClosed) {
+ 		/* (the refreshes asked for before there was a port to send them to stopped at the first: started again) */
+ 		fVSyncRunning = true;
+ 		armVSync();
+@@ -3124,14 +3393,27 @@ IOMobileFramebufferUserClient::armVSync(void)
+ 	if (gPanel.ok) {
+ 		/*
+ 		 * The panel's own refresh: the next of its readouts to begin, at least half a refresh after
+-		 * the one told last (none twice, and none left out for a timer that ran late)
++		 * the one told last (none twice, and none left out for a timer that ran late). A panel
++		 * refreshing faster than the mode we publish (refreshHz, 60 Hz -- what CoreAnimation's
++		 * profile says) is told at the published rate, every other readout on a ~120 Hz panel:
++		 * the phase stays the panel's, the rate stays the profile's, so CA is not handed a 120 Hz
++		 * clock against a 60 Hz mode. (v52 delivered a free-running 60 Hz timer, unaligned.)
+ 		 */
+ 		scanObserve();
+ 		period = gPanel.period;
+ 		if (gPanel.ok) {
+-			uint64_t next = scanNextStart(now + usToAbs(500));
++			uint64_t step = period;
++			uint64_t next;
+ 
+-			if (fVSyncTime != 0 && next < fVSyncTime + period / 2) {
++			{
++				uint64_t target = usToAbs(1000000 / refreshHz());
++
++				while (step + period / 2 < target) {
++					step += period; /* step lands on a readout start, at ~the published rate */
++				}
++			}
++			next = scanNextStart(now + usToAbs(500));
++			while (fVSyncTime != 0 && next < fVSyncTime + step - period / 2) {
+ 				next += period;
+ 			}
+ 			fVSyncTime = next;
+@@ -3147,39 +3429,184 @@ IOMobileFramebufferUserClient::armVSync(void)
+ 	thread_call_enter_delayed(fVSyncCall, fVSyncTime);
+ }
+ 
++/*
++ * With the lock held. The framework registers notification ports only for FrameInfo (3),
++ * Relbufinfo (7) and ReqDCPReset (9), but sets the VSync (5) callback through the selector
++ * with no port of its own (v56: callbackMask 0x228, portPid vsync 0, vsyncDelivered 0).
++ * The real driver delivers every type on the one notification port, so fall back to any
++ * registered port when this type has none.
++ */
++mach_port_t
++IOMobileFramebufferUserClient::notifyPort(unsigned type)
++{
++	static const unsigned shared[] = {
++		kFBNotifyFrameInfo, kFBNotifyRelbufinfo, kFBNotifyReqDCPReset
++	};
++
++	if (fPorts[type] != NULL) {
++		return fPorts[type];
++	}
++	for (unsigned i = 0; i < sizeof(shared) / sizeof(shared[0]); i++) {
++		if (fPorts[shared[i]] != NULL) {
++			return fPorts[shared[i]];
++		}
++	}
++	for (unsigned i = 0; i < kFBNotifyTypes; i++) {
++		if (fPorts[i] != NULL) {
++			return fPorts[i];
++		}
++	}
++	return NULL;
++}
++
++/* With the lock held. */
++bool
++IOMobileFramebufferUserClient::notifyArmed(unsigned type)
++{
++	return !fClosed && fCallbacks[type] != 0 && notifyPort(type) != NULL;
++}
++
++/*
++ * With the lock held: registerNotificationPort() swaps the port under it and lets the old one
++ * go after, and a send after the lock was let go could be to a port freed meanwhile. (The send
++ * drops rather than waits: it does not hold the lock for long.)
++ */
++void
++IOMobileFramebufferUserClient::sendNotifyLocked(unsigned type, io_user_reference_t * args, unsigned count)
++{
++	OSAsyncReference64 ref;
++	/*
++	 * Never send with a zero callout. Relbufinfo (7) has a registered port but no
++	 * callback-selector wrapper, and its port refCon is 0; v56 put that refCon in the
++	 * callout slot and every backboardd crashed calling address 0 after its first swap
++	 * (signal 11, pc 0, 15 restarts). A type with no callback is not sent at all --
++	 * FrameInfo presentation is the buffer-release signal that remains -- and the
++	 * suppression is counted in fb-state so the log proves it.
++	 */
++	if (!notifyArmed(type)) {
++		gNotifyDropped[type]++;
++		if (!fClosed && fCallbacks[type] == 0 && fPorts[type] != NULL) {
++			gNotifySuppressed[type]++;
++		}
++		return;
++	}
++	setAsyncReference64(ref, notifyPort(type), fCallbacks[type], fRefcons[type], fTask);
++	gNotifyDelivered[type]++;
++	sendAsyncResult64WithOptions(ref, kIOReturnSuccess, args, count, kIOUserNotifyOptionCanDrop);
++}
++
++/*
++ * After a swap: Relbufinfo (type 7: swap id, issued and presentation times as 32-bit halves --
++ * five arguments, which is what the framework's RelbufinfoNotifyFunc checks for) and FrameInfo
++ * (type 3: tag mask with bit 31 set for 64-bit values, swap id, then one 64-bit value per tag
++ * ChangeFrameInfo asked for, in tag order). Without these CoreAnimation's frame-info thread
++ * waits for ever and its buffers are never released.
++ */
++void
++IOMobileFramebufferUserClient::swapNotifications(uint32_t swapID)
++{
++	io_user_reference_t args[2 + 2 * kFBFrameInfoTagCount];
++	uint64_t now = mach_absolute_time();
++	uint64_t period;
++
++	nanoseconds_to_absolutetime(NSEC_PER_SEC / refreshHz(), &period);
++	IOLockLock(fLock);
++	args[0] = swapID;
++	args[1] = (uint32_t) now;
++	args[2] = now >> 32;
++	args[3] = (uint32_t) (now + period);
++	args[4] = (now + period) >> 32;
++	if (gSwapEnd <= 4) {
++		IOLog("fb-payload relbuf #%llu id %llu issued %llu pres %llu armed %d\n", gSwapEnd,
++		    (uint64_t) args[0], now, now + period, notifyArmed(kFBNotifyRelbufinfo) ? 1 : 0);
++	}
++	sendNotifyLocked(kFBNotifyRelbufinfo, args, 5);
++	if (notifyArmed(kFBNotifyFrameInfo)) {
++		uint32_t mask = gFrameInfoMask & ((1u << kFBFrameInfoTagCount) - 1);
++		unsigned n = 2;
++
++		if (mask == 0) {
++			mask = (1u << kFBFrameInfoTagCount) - 1;        /* enabled but no tags named: report all */
++		}
++		args[0] = mask | 0x80000000u;
++		args[1] = swapID;
++		for (unsigned tag = 0; tag < kFBFrameInfoTagCount; tag++) {
++			uint64_t value;
++
++			if (!(mask & (1u << tag))) {
++				continue;
++			}
++			switch (tag) {
++			case 1:         /* Presentation_time */
++			case 2:         /* Requested_presentation */
++				value = now + period;
++				break;
++			case 3:         /* Min_FrameTime */
++			case 4:         /* Max_FrameTime */
++			case 5:         /* Vbl_FrameTime */
++				value = period;
++				break;
++			default:        /* Issued_time, Last_Fence_or_Event_Time */
++				value = now;
++				break;
++			}
++			args[n++] = (uint32_t) value;
++			args[n++] = value >> 32;
++		}
++		if (gSwapEnd <= 4) {
++			IOLog("fb-payload frameInfo #%llu mask 0x%llx id %llu n %u v0 %llu v1 %llu\n",
++			    gSwapEnd, (uint64_t) args[0], (uint64_t) args[1], n,
++			    n > 3 ? args[2] | (args[3] << 32) : 0, n > 5 ? args[4] | (args[5] << 32) : 0);
++		}
++		sendNotifyLocked(kFBNotifyFrameInfo, args, n);
++	} else if (gSwapEnd <= 4) {
++		IOLog("fb-payload frameInfo #%llu not armed\n", gSwapEnd);
++	}
++	IOLockUnlock(fLock);
++}
++
+ /*
+  * One refresh: tell the client, which gets three 64-bit numbers as six 32-bit halves --
+- * the time of this refresh, the same again (the time it was presented), and a counter.
++ * the time of this refresh, the presentation time of the frame committed for it
++ * (one refresh period later), and the frame duration (one period, absolute time).
++ * v57 sent the refresh time twice; v58 sent a counter as the third value, so
++ * CoreAnimation's deadline (presentation + duration, vsync_callback) was the
++ * presentation time itself and its gate took the collect-only path every
++ * refresh (vsyncDelivered 17940, swaps stuck at 2). VSync is type 5;
++ * NeedSwap (6) is told at the same beat. ReqDCPReset (9) is never sent:
++ * v52-v54 sent it 60 times a second and CoreAnimation reset the display every time.
+  */
+ void
+ IOMobileFramebufferUserClient::vsync(void)
+ {
+-	OSAsyncReference64 ref;
+ 	io_user_reference_t args[6];
+ 	uint64_t now;
+ 	bool send = false;
+ 
+ 	IOLockLock(fLock);
+ 	now = fVSyncTime;
+-	if (fClosed || fCallbacks[kFBNotifyVSync] == 0 || fPorts[kFBNotifyVSync] == NULL) {
++	if (!notifyArmed(kFBNotifyVSync) && !notifyArmed(kFBNotifyNeedSwap)) {
+ 		fVSyncRunning = false;
+ 	} else {
+ 		fVSyncCount++;
+-		setAsyncReference64(ref, fPorts[kFBNotifyVSync], fCallbacks[kFBNotifyVSync], fRefcons[kFBNotifyVSync], fTask);
++		uint64_t period;
++
++		nanoseconds_to_absolutetime(NSEC_PER_SEC / refreshHz(), &period);
+ 		args[0] = (uint32_t) now;
+ 		args[1] = now >> 32;
+-		args[2] = (uint32_t) now;
+-		args[3] = now >> 32;
+-		args[4] = (uint32_t) fVSyncCount;
+-		args[5] = fVSyncCount >> 32;
++		args[2] = (uint32_t) (now + period);    /* presentation time, not now again */
++		args[3] = (now + period) >> 32;
++		args[4] = (uint32_t) period;            /* frame duration, not a counter (v59) */
++		args[5] = period >> 32;
++		if (fVSyncCount <= 4) {
++			IOLog("fb-payload vsync #%llu now %llu pres %llu duration %llu\n",
++			    fVSyncCount, now, now + period, period);
++		}
+ 		send = true;
+ 		armVSync();
+-		/*
+-		 * sent with the lock held: registerNotificationPort() swaps the port under it and lets the old one go after, and
+-		 * a send after the lock was let go could be to a port freed meanwhile. (The send drops rather than waits: it does
+-		 * not hold the lock for long.)
+-		 */
+-		sendAsyncResult64WithOptions(ref, kIOReturnSuccess, args, 6, kIOUserNotifyOptionCanDrop);
++		sendNotifyLocked(kFBNotifyVSync, args, 6);
++		args[0] = (uint32_t) fVSyncCount;
++		sendNotifyLocked(kFBNotifyNeedSwap, args, 1);
+ 	}
+ 	IOLockUnlock(fLock);
+ 	if (send) {
+@@ -3232,20 +3659,36 @@ IOMobileFramebufferUserClient::method(uint32_t selector, IOExternalMethodArgumen
+ 	const uint64_t * in = args->scalarInput;
+ 	uint64_t * out = args->scalarOutput;
+ 	MiniIOSurface * s;
++	/* a setter/no-op answer: every output it does not fill is zero, never what was in the
++	 * buffer before (the counts asked for are kept, as the not-implemented path kept them) */
++	auto zeroOutputs = [&]() {
++		if (args->scalarOutputCount != 0 && out != NULL) {
++			bzero(out, args->scalarOutputCount * sizeof(out[0]));
++		}
++		if (args->structureOutput != NULL && args->structureOutputSize != 0) {
++			bzero(args->structureOutput, args->structureOutputSize);
++		}
++	};
++
++	if (selector < 128) {
++		gSelectorCalls[selector]++;
++	}
+ 
+ 	if (selector < 128 && gFBCalls[selector] < gFBTrace) {
+ 		char procname[32] = "?";
+ 
+ 		gFBCalls[selector]++;
+ 		proc_selfname(procname, sizeof(procname));
+-		/* printf and not IOLog: both reach the kernel's log, which the loader brings back from the
+-		 * phone, and only printf reaches a serial console -- QEMU's, where these lines are how one
+-		 * sees whether the window server swaps at all */
+-		printf("MiniIOMobileFramebuffer: %s[%d] selector %u (scalars %u in [0x%llx 0x%llx 0x%llx 0x%llx], %u out; "
+-		    "structure %u in, %u out)\n", procname, proc_selfpid(), selector, args->scalarInputCount,
++		/* IOLog (the loader's log, which is what comes back from the phone), the first
++		 * gFBTrace (default 3) calls of every selector, short enough for hakios_tl's
++		 * 192-byte lines: who, what shape of call, and whether it was made async */
++		IOLog("fb-sel %u pid %d %s scalars %u in [0x%llx 0x%llx 0x%llx 0x%llx] %u out "
++		    "struct %u in %u out async %d\n", selector, proc_selfpid(), procname,
++		    args->scalarInputCount,
+ 		    args->scalarInputCount > 0 ? in[0] : 0, args->scalarInputCount > 1 ? in[1] : 0,
+-		    args->scalarInputCount > 2 ? in[2] : 0, args->scalarInputCount > 3 ? in[3] : 0, args->scalarOutputCount,
+-		    args->structureInputSize, args->structureOutputSize);
++		    args->scalarInputCount > 2 ? in[2] : 0, args->scalarInputCount > 3 ? in[3] : 0,
++		    args->scalarOutputCount, args->structureInputSize, args->structureOutputSize,
++		    args->asyncWakePort != MACH_PORT_NULL ? 1 : 0);
+ 	}
+ 
+ 	switch (selector) {
+@@ -3287,6 +3730,10 @@ IOMobileFramebufferUserClient::method(uint32_t selector, IOExternalMethodArgumen
+ 		return out[0] != 0 ? kIOReturnSuccess : kIOReturnNoMemory;
+ 
+ 	case kFBMethodSwapBegin:                        /* out: the number of the new swap */
++		gSwapBegin++;
++		gLastSwapBeginAt = mach_absolute_time();
++		gLastSwapPid = proc_selfpid();
++		pidStat(gLastSwapPid, 0, 0);
+ 		if (args->scalarOutputCount < 1) {
+ 			return kIOReturnBadArgument;
+ 		}
+@@ -3294,7 +3741,15 @@ IOMobileFramebufferUserClient::method(uint32_t selector, IOExternalMethodArgumen
+ 		args->scalarOutputCount = 1;
+ 		return kIOReturnSuccess;
+ 
+-	case kFBMethodSwapEnd:
++	case kFBMethodSwapEnd: {
++		/* the swap's own ID (SWAP_ID in the request, after the Darwin 26 shift is taken
++		 * out below): Relbufinfo/FrameInfo must name this swap, not our count of swap
++		 * calls, or CoreAnimation cannot match the release to the buffers it handed over */
++		uint32_t swapID;
++
++		gSwapEnd++;
++		gLastSwapEndAt = mach_absolute_time();
++		gLastSwapPid = proc_selfpid();
+ 		if (args->structureInput == NULL || args->structureInputSize < SWAP_SIZE) {
+ 			IOLog("MiniIOMobileFramebuffer: swap request of %u bytes, expected %u\n", args->structureInputSize, SWAP_SIZE);
+ 			return kIOReturnBadArgument;
+@@ -3309,29 +3764,168 @@ IOMobileFramebufferUserClient::method(uint32_t selector, IOExternalMethodArgumen
+ 			uint8_t old[SWAP_SIZE];
+ 
+ 			memcpy(old, (const uint8_t *) args->structureInput + SWAP26_SHIFT, SWAP_SIZE);
++			swapID = swapWord(old, SWAP_ID);
++			{
++				uint64_t ns = 0;
++				for (unsigned layer = 0; layer < SWAP_LAYERS; layer++) {
++					if (swapWord(old, SWAP_SURFACE(layer)) != 0) {
++						ns++;
++					}
++				}
++				pidStat(gLastSwapPid, 1, ns);
++			}
++			if (gSwapEnd <= 4) { IOLog("MiniIOMobileFramebuffer: swapEnd #%llu id %u by pid %d (structure %u bytes)\n", gSwapEnd, swapID, gLastSwapPid, args->structureInputSize); }
+ 			fOwner->present(old);
++			swapNotifications(swapID);
+ 			return kIOReturnSuccess;
+ 		}
++		swapID = swapWord((const uint8_t *) args->structureInput, SWAP_ID);
++		{
++			uint64_t ns = 0;
++			for (unsigned layer = 0; layer < SWAP_LAYERS; layer++) {
++				if (swapWord((const uint8_t *) args->structureInput, SWAP_SURFACE(layer)) != 0) {
++					ns++;
++				}
++			}
++			pidStat(gLastSwapPid, 1, ns);
++		}
++		if (gSwapEnd <= 4) { IOLog("MiniIOMobileFramebuffer: swapEnd #%llu id %u by pid %d (structure %u bytes)\n", gSwapEnd, swapID, gLastSwapPid, args->structureInputSize); }
+ 		fOwner->present((const uint8_t *) args->structureInput);
++		swapNotifications(swapID);
+ 		return kIOReturnSuccess;
++	}
+ 
+ 	case kFBMethodSwapWait:                         /* a swap is on the screen as soon as it is made */
++		gSwapWait++;
+ 		if (gTouchLat) {
+ 			hakios_tl("tl: w %llu %#llx %#llx at %llu\n", args->scalarInputCount > 0 ? in[0] : 0,
+ 			    args->scalarInputCount > 1 ? in[1] : 0, args->scalarInputCount > 2 ? in[2] : 0, micros(mach_absolute_time()));
+ 		}
++		/* v58: out[0] was never written, so the caller read whatever the
++		 * buffer held before; answer the current time (the swap is shown) */
++		if (args->scalarOutputCount >= 1 && out != NULL) {
++			out[0] = mach_absolute_time();
++			args->scalarOutputCount = 1;
++		}
++		return kIOReturnSuccess;
++	case kFBMethodRequestPowerChange:               /* display power: accepted as before, but counted and said */
++		gPowerChangeCalls++;
++		gLastPowerAsk = args->scalarInputCount > 0 ? in[0] : 0;
++		gLastPowerPid = proc_selfpid();
++		if (gPowerChangeCalls <= 8) {
++			IOLog("MiniIOMobileFramebuffer: display power selector #%llu ask %llu by pid %d (accepted, no-op)\n",
++			    gPowerChangeCalls, gLastPowerAsk, gLastPowerPid);
++		}
++		return kIOReturnSuccess;
++	case kFBMethodSwapSignal:                       /* 20 */
++	case kFBMethodSwapCancel:                       /* 52 */
++	case kFBMethodSwapCancelAll:                    /* 81 */
++	case kFBMethodGetProtectionOptions:             /* 82: out: 0, no protection options */
++		zeroOutputs();
++		return kIOReturnSuccess;
++
++	case kFBMethodChangeFrameInfo:                  /* in: 3, tag mask (framework kern_ChangeFrameInfo) */
++		if (args->scalarInputCount >= 2) {
++			gFrameInfoMask = (uint32_t) in[1];
++			IOLog("MiniIOMobileFramebuffer: ChangeFrameInfo mask 0x%x by pid %d\n",
++			    gFrameInfoMask, proc_selfpid());
++		}
+ 		return kIOReturnSuccess;
+-	case kFBMethodSwapSignal:
+-	case kFBMethodSwapCancel:
+-	case kFBMethodSwapCancelAll:
+-	case kFBMethodRequestPowerChange:
+-	case kFBMethodChangeFrameInfo:
++
++	case kFBMethodIsMainDisplay:                    /* out: 1 -- this is the main (only) display;
++	                                                 * the not-implemented zeros said it was not */
++		if (args->scalarOutputCount < 1) {
++			return kIOReturnBadArgument;
++		}
++		out[0] = 1;
++		args->scalarOutputCount = 1;
++		return kIOReturnSuccess;
++
++	case kFBMethodGetDisplayArea:                   /* structure out 8 bytes: width, height;
++	                                                 * zeros before said the display had no area */
++		if (args->structureOutput == NULL || args->structureOutputSize < 8) {
++			return kIOReturnBadArgument;
++		}
++		{
++			uint32_t area[2] = { fOwner->fWidth, fOwner->fHeight };
++
++			memcpy(args->structureOutput, area, sizeof(area));
++			args->structureOutputSize = sizeof(area);
++		}
++		return kIOReturnSuccess;
++
++	case kFBMethodGetDigitalOutState:               /* 25: out: 0, no digital-out display attached */
++	case kFBMethodGetColorRemapMode:                /* 57: out: 0, no colour remapping */
++		if (args->scalarOutputCount < 1) {
++			return kIOReturnBadArgument;
++		}
++		zeroOutputs();                          /* any further outputs asked for: zeros too */
++		out[0] = 0;
++		args->scalarOutputCount = 1;
++		return kIOReturnSuccess;
++
++	case kFBMethodSetGammaTable:                    /* structure in 3084 bytes: kept for GetGammaTable */
++		if (args->structureInput != NULL && args->structureInputSize != 0) {
++			uint32_t n = args->structureInputSize < sizeof(gGammaTable) ?
++			    args->structureInputSize : (uint32_t) sizeof(gGammaTable);
++
++			memcpy(gGammaTable, args->structureInput, n);
++			gGammaTableSet = true;
++		}
++		return kIOReturnSuccess;
++
++	case kFBMethodGetGammaTable:                    /* structure out 3084 bytes: the table last set */
++		if (args->structureOutput == NULL) {
++			return kIOReturnBadArgument;
++		}
++		if (gGammaTableSet) {
++			uint32_t n = args->structureOutputSize < sizeof(gGammaTable) ?
++			    args->structureOutputSize : (uint32_t) sizeof(gGammaTable);
++
++			memcpy(args->structureOutput, gGammaTable, n);
++		} else {
++			bzero(args->structureOutput, args->structureOutputSize);
++		}
++		return kIOReturnSuccess;
++
++	case kFBMethodSetDebugFlags:                    /* 15 */
++	case kFBMethodSetDisplayDevice:                 /* 22 */
++	case kFBMethodVideoPowerSavings:                /* 33 */
++	case kFBMethodSetBrightnessCorrection:          /* 50 */
++	case kFBMethodSetMatrix:                        /* 55 */
++	case kFBMethodSetParameter:                     /* 68 */
++	case kFBMethodSetContrast:                      /* 84 */
++		/* setters with nothing behind them here: accepted, as the not-implemented path did,
++		 * but no longer counted or logged as missing; outputs they do not fill are zero */
++		zeroOutputs();
++		return kIOReturnSuccess;
++
++	case kFBMethodOpenByName:                       /* 88: out: the display's ID, 1 (as GetID) */
++		zeroOutputs();
++		if (args->scalarOutputCount >= 1 && out != NULL) {
++			out[0] = 1;
++		}
+ 		return kIOReturnSuccess;
+ 
+ 	case kFBMethodNotifications:                    /* in: callback (0 = off), its argument, type, 0 */
+ 		if (args->scalarInputCount < 3 || in[2] >= kFBNotifyTypes) {
+ 			return kIOReturnBadArgument;
+ 		}
++		if (in[0] != 0) {
++			gNotifyCallbackMask |= 1u << in[2];
++		} else {
++			gNotifyCallbackMask &= ~(1u << in[2]);
++		}
++		gNotifyCallbackPid[in[2]] = proc_selfpid();
++		{
++			char procname[32] = "?";
++
++			proc_selfname(procname, sizeof(procname));
++			IOLog("MiniIOMobileFramebuffer: notifications selector: type %llu (%s) callback %s "
++			    "cb 0x%llx arg 0x%llx by %s[%d] (callbackMask 0x%x)\n",
++			    in[2], gNotifyNames[in[2]], in[0] != 0 ? "set" : "cleared", in[0], in[1],
++			    procname, proc_selfpid(), gNotifyCallbackMask);
++		}
+ 		IOLockLock(fLock);
+ 		fCallbacks[in[2]] = in[0];
+ 		fRefcons[in[2]] = in[1];
+@@ -3339,24 +3933,59 @@ IOMobileFramebufferUserClient::method(uint32_t selector, IOExternalMethodArgumen
+ 			hakios_tl("tl: Y %s at %llu\n", in[0] != 0 ? (fVSyncRunning ? "on-running" : "on") : "asked-off",
+ 			    micros(mach_absolute_time()));
+ 		}
+-		if (in[2] == kFBNotifyVSync && in[0] != 0 && !fVSyncRunning && !fClosed) {
++		if ((in[2] == kFBNotifyVSync || in[2] == kFBNotifyNeedSwap) && in[0] != 0 && !fVSyncRunning && !fClosed) {
+ 			fVSyncRunning = true;
+ 			armVSync();
+ 		}
+ 		IOLockUnlock(fLock);
+ 		return kIOReturnSuccess;
+ 
+-	case kFBMethodSupportedFrameInfo:               /* in: type; out: how many, and their tags: none */
+-		if (args->scalarOutputCount >= 1) {
+-			out[0] = 0;
+-			args->scalarOutputCount = 1;
++	case kFBMethodSupportedFrameInfo:               /* in: tag index; out: tag count, 0, and the
++	                                                 * tag's name in the structure (framework
++	                                                 * kern_SupportedFrameInfo). Answering 0 tags
++	                                                 * (before) left frame info disabled entirely. */
++		gSupportedFrameInfoCalls++;
++		{
++			/* the count asked for, saved before it is overwritten: testing the
++			 * overwritten count for the second scalar (as before) never reached it */
++			uint32_t wanted = args->scalarOutputCount;
++
++			if (wanted >= 1) {
++				out[0] = kFBFrameInfoTagCount;
++				args->scalarOutputCount = 1;
++			}
++			if (wanted >= 2) {
++				out[1] = 0;
++				args->scalarOutputCount = 2;
++			}
+ 		}
+-		if (args->structureOutput != NULL) {
++		if (args->structureOutput != NULL && args->structureOutputSize != 0) {
+ 			bzero(args->structureOutput, args->structureOutputSize);
++			if (args->scalarInputCount >= 1 && in[0] < kFBFrameInfoTagCount) {
++				const char *name = gFrameInfoTags[in[0]];
++				uint32_t n = (uint32_t) strlen(name) + 1;
++
++				if (n > args->structureOutputSize) {
++					n = args->structureOutputSize;
++				}
++				memcpy(args->structureOutput, name, n);
++			}
++		}
++		if (gSupportedFrameInfoCalls <= 8) {
++			IOLog("MiniIOMobileFramebuffer: SupportedFrameInfo index %llu -> %u tags (%s)\n",
++			    args->scalarInputCount >= 1 ? in[0] : 0, (unsigned) kFBFrameInfoTagCount,
++			    (args->scalarInputCount >= 1 && in[0] < kFBFrameInfoTagCount) ?
++			    gFrameInfoTags[in[0]] : "out of range");
+ 		}
+ 		return kIOReturnSuccess;
+ 
+ 	case kFBMethodGetBlock:                         /* in: which block; out: its bytes */
++		gGetBlockCalls++;
++		if (gGetBlockCalls <= 8) {
++			IOLog("MiniIOMobileFramebuffer: GetBlock #%llu id 0x%llx structOut %u scalarOut %u by pid %d\n",
++			    gGetBlockCalls, args->scalarInputCount >= 1 ? in[0] : 0,
++			    args->structureOutputSize, args->scalarOutputCount, proc_selfpid());
++		}
+ 		if (args->structureOutput == NULL) {
+ 			return kIOReturnBadArgument;
+ 		}
+@@ -3381,6 +4010,10 @@ IOMobileFramebufferUserClient::method(uint32_t selector, IOExternalMethodArgumen
+ 		break;
+ 	}
+ 
++	gSelectorNotImpl++;
++	if (selector < 128) {
++		gNotImplMask[selector / 64] |= 1ULL << (selector % 64);
++	}
+ 	if (selector < 128 && !(gFBLogged[selector / 64] & (1ULL << (selector % 64)))) {
+ 		gFBLogged[selector / 64] |= 1ULL << (selector % 64);
+ 		IOLog("MiniIOMobileFramebuffer: selector %u not implemented (scalars %u in [0x%llx 0x%llx 0x%llx], %u out; "
+diff --git a/osfmk/arm64/loader_return.c b/osfmk/arm64/loader_return.c
+index 71950fb..94a4407 100644
+--- a/osfmk/arm64/loader_return.c
++++ b/osfmk/arm64/loader_return.c
+@@ -1085,6 +1085,28 @@ hk_crash_report(const char *name, int pid, int sig)
+ 	    get_saved_state_sp(ss), get_saved_state_far(ss), (unsigned long long)get_saved_state_esr(ss),
+ 	    (unsigned long long)task->task_shared_region_slide);
+ 	loader_log_line(line);
++	/* v86 gate86 (diagnostic only, no timing/lock change): v85 SpringBoard
++	 * died signal 10 in libobjc realizeClassWithoutSwift with FAR inside
++	 * the dyld cache but its page apparently not mapped, swapsShown 0,
++	 * 16 lives -- a per-boot race, not the v85 output-enable change.
++	 * On the dying thread (same copyin path the frame chain below already
++	 * uses), ask whether the FAR and PC pages can be read at all now:
++	 * copyin success means the page is mapped (faulted in if needed),
++	 * EFAULT means no readable mapping exists at crash time. dfsc/wnr
++	 * from ESR separate translation faults from permission faults. */
++	if (strncmp(name, "SpringBoard", 16) == 0) {
++		uint64_t far = HK_USER_ADDR(get_saved_state_far(ss));
++		uint64_t pc = HK_USER_ADDR(get_saved_state_pc(ss));
++		uint64_t esr = (uint64_t)get_saved_state_esr(ss);
++		uint64_t far_val = 0, pc_val = 0;
++		int far_err = copyin((user_addr_t)(far & ~7ULL), &far_val, sizeof(far_val));
++		int pc_err = copyin((user_addr_t)(pc & ~7ULL), &pc_val, sizeof(pc_val));
++
++		snprintf(line, sizeof(line),
++		    "gate86: SpringBoard[%d] sig %d dfsc %#llx wnr %llu far %llx farRead err %d val %llx pc %llx pcRead err %d val %llx\n",
++		    pid, sig, esr & 0x3fULL, (esr >> 6) & 1ULL, far, far_err, far_val, pc, pc_err, pc_val);
++		loader_log_line(line);
++	}
+ 	snprintf(line, sizeof(line), "hakios:   x0 %llx x1 %llx x2 %llx x3 %llx x8 %llx x16 %llx\n",
+ 	    get_saved_state_reg(ss, 0), get_saved_state_reg(ss, 1), get_saved_state_reg(ss, 2),
+ 	    get_saved_state_reg(ss, 3), get_saved_state_reg(ss, 8), get_saved_state_reg(ss, 16));
+diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
+index 09a8cba..bd354f6 100644
+--- a/osfmk/arm64/sleh.c
++++ b/osfmk/arm64/sleh.c
+@@ -2000,6 +2000,29 @@ handle_user_abort(arm_saved_state_t *state, uint64_t esr, vm_offset_t fault_addr
+ 		if (thread->t_rr_state.trr_fault_state != TRR_FAULT_NONE) {
+ 			thread_reset_pcs_done_faulting(thread);
+ 		}
++		/* v87 gate87 (diagnostic only, no timing/lock/mapping change):
++		 * v86 died system-wide with signal 10 (170 crashes, 15
++		 * processes, gate86 farRead err14, pcRead ok, swapsShown 0,
++		 * 2.44 GB free - not memory pressure). SIGBUS means the
++		 * vm_map entry exists but vm_fault failed; which result -
++		 * KERN_PROTECTION_FAILURE (2) or KERN_MEMORY_ERROR (10) -
++		 * is unknown. Log the first 20 vm_fault failures with
++		 * result, fault address/type and pid/comm. */
++		if (result != KERN_SUCCESS) {
++			static int gate87_logged;
++			int gate87_n = __atomic_fetch_add(&gate87_logged, 1, __ATOMIC_RELAXED);
++
++			if (gate87_n < 20) {
++				extern char *proc_name_address(void *p);
++				void *bsd_info = get_bsdtask_info(current_task());
++
++				printf("gate87: vm_fault fail #%d result %d fault_addr %#llx fault_type %#x pid %d comm %s pc %#llx\n",
++				    gate87_n, result, (unsigned long long)fault_addr,
++				    fault_type, task_pid(current_task()),
++				    bsd_info ? proc_name_address(bsd_info) : "?",
++				    (unsigned long long)get_saved_state_pc(state));
++			}
++		}
+ 		if (result == KERN_SUCCESS || result == KERN_ABORTED) {
+ 			return;
+ 		}
+diff --git a/osfmk/kern/bsd_kern.c b/osfmk/kern/bsd_kern.c
+index 70bdafc..548d17d 100644
+--- a/osfmk/kern/bsd_kern.c
++++ b/osfmk/kern/bsd_kern.c
+@@ -1519,3 +1519,34 @@ kern_return_for_errno(int bsd_errno)
+ 		return KERN_FAILURE;
+ 	}
+ }
++
++/* hakios wait-state diagnostic (bsd/dev/board/cputop.c): thread run/wait counts and the first
++ * (main) thread's state/wait_event for a task, read under the task lock. */
++void
++hakios_thread_summary(task_t task, unsigned *total, unsigned *run, unsigned *wait,
++    unsigned *unint, int *main_state, uint64_t *main_event)
++{
++	thread_t thread;
++
++	*total = *run = *wait = *unint = 0;
++	*main_state = -1;
++	*main_event = 0;
++	task_lock(task);
++	queue_iterate(&task->threads, thread, thread_t, task_threads) {
++		(*total)++;
++		if (*main_state < 0) {
++			*main_state = thread->state;
++			*main_event = (uint64_t)thread->wait_event;
++		}
++		if (thread->state & TH_RUN) {
++			(*run)++;
++		}
++		if (thread->state & TH_WAIT) {
++			(*wait)++;
++		}
++		if (thread->state & TH_UNINT) {
++			(*unint)++;
++		}
++	}
++	task_unlock(task);
++}
+diff --git a/osfmk/vm/vm_shared_region_pager.c b/osfmk/vm/vm_shared_region_pager.c
+index 4236ee3..b2a197c 100644
+--- a/osfmk/vm/vm_shared_region_pager.c
++++ b/osfmk/vm/vm_shared_region_pager.c
+@@ -844,6 +844,20 @@ done:
+ 	if (src_top_object != VM_OBJECT_NULL) {
+ 		vm_object_deallocate(src_top_object);
+ 	}
++	/* v87 gate87 (diagnostic only, no timing/lock/mapping change): if
++	 * serving a shared-cache page failed, say with what retval at what
++	 * offset - the vm_fault result in sleh.c (PROTECTION_FAILURE vs
++	 * MEMORY_ERROR) is only half the story without the pager side.
++	 * First 20 failures only. */
++	if (retval != KERN_SUCCESS) {
++		static int gate87_pager_logged;
++		int gate87_n = __atomic_fetch_add(&gate87_pager_logged, 1, __ATOMIC_RELAXED);
++
++		if (gate87_n < 20) {
++			printf("gate87: shared_region_pager_data_request fail #%d retval %d offset %#llx length %#x\n",
++			    gate87_n, retval, (unsigned long long)offset, length);
++		}
++	}
+ 	return retval;
+ }
+ 
