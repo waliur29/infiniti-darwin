@@ -1,5 +1,59 @@
 # Changelog
 
+## v160 — Spotlight Metal proven, stable baseline (2026-12-26)
+
+- v160 on device (owner video + log): Home stable, icons
+  coloured, FPS ~61, Search/Spotlight blur with Siri
+  Suggestions and keyboard, Control Center, Settings opens
+  with no spinner, widgets white, Shortcuts widget shows
+  "No Shortcuts", Settings scroll ghosting remains.
+- Log capture 20/20, swapsShown 15306, layers 0x1,
+  refreshHz 60, panelHz 120, freeMB 158. Spotlight process
+  shows metal_m2v default-on with an Adreno 840 Metal device;
+  no Spotlight or SpringBoard crash. **Spotlight GPU proven.**
+- Change from v159: lsd trim reverted only (freezing lsd
+  deadlocked SpringBoard at the logo, swapsShown 2);
+  Spotlight Metal unhide and census 90 kept, SpringBoard
+  still hidden, widgets frozen, refresh 60.
+- Still broken/unproven: widgets white, SpringBoard Metal
+  (full GPU), Bluetooth page, Wi-Fi, sound/volume panel,
+  camera, 120 Hz presentation (publish proven at v156,
+  presentation capped ~60 fps), 165 Hz. Per-boot variance
+  remains the main gate. RAM-only; no flash/wipe. No
+  firmware, metallib, private package, binary or log is
+  published in this repository.
+
+## v111–v159 — GPU clients, widget gate, variance (2026-12-22–25)
+
+- v111–v121: Bluetooth bring-up attempts (GENI SE18 UART,
+  bring-your-own firmware) and memory-pressure regressions;
+  synchronous-wait daemons (accountsd/chronod) must never be
+  frozen. v122 restored a stable baseline (Home, FPS 61).
+- v123–v133: Bluetooth power/pin/baud sequence work; page
+  still does not open. Work order set by the owner: GPU
+  first, Bluetooth after.
+- v134–v140: WidgetRenderer and iconservicesagent given a
+  Metal device; Home icons coloured; widget pipeline
+  archive-miss gate identified.
+- v141–v144: SpringBoard Metal unhide regressed (black
+  screen/logo); MPS metallib staging exceeds memory headroom.
+- v145–v147: bsinit retry abort fixed (no-retry); accountsd
+  freeze deadlock found and reverted; v147 stable baseline.
+- v148–v153: widget extension release tests — Weather and
+  Calendar extensions churn/crash when released; widgets
+  stay frozen and white. Pipeline archive-miss gate opened
+  at v151 (archive miss 0, pipeline refused 0, stable).
+- v154: exact stable configuration restored and re-proven
+  (swapsShown 15485, Settings no spinner, FPS ~61).
+- v155–v156: 120 Hz publish proven (refreshHz 120), but
+  presentation capped at ~60.2 fps; reverted to 60 Hz.
+- v157–v159: per-boot variance characterised (same config,
+  logo stuck vs Home); census extended to 90 rounds;
+  Spotlight Metal unhide prepared but untested at v159
+  because the lsd freeze stalled boot before Spotlight
+  spawned.
+
+
 ## v110 — FPS 61/61, ring spinner fixed (2026-12-22)
 
 - v91-v109 brought GPU compositing/blur (backboardd only),

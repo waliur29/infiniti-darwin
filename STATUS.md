@@ -4805,3 +4805,1175 @@ flashed, wiped or repartitioned.
 - GitHub: status/docs updated to v110 at owner request;
   only safe code/docs published, no firmware/metallib/
   private package/binary/log.
+
+## Probe v111 patch + result (2026-12-22)
+- v111 (small private patch into v76-full at v110, 30762202 bytes,
+  sha256 4a98dadb514cb87563323b0f34ba323e6d9ee6a7b336c450580d3673fe24928c;
+  banner v111, bootargs 337 bytes unchanged, RAM-only, no auto
+  reboot): Bluetooth GENI SE18 UART wiring (pins 24-27, sw-ctrl 18,
+  BT_EN ppid 0x98d, clocks/supplies), brhbtfw20.tlv/brhbtnv20.bin
+  in small image fw/, default bt=2; MPSImage default.metallib
+  (18.3 MB) staged in share/mps/ only, Metal-hidden baseline
+  unchanged (lookup redirect not done, no fake fully-GPU).
+  Small image 33890304 bytes, 196 files; SHA256SUMS 19/19.
+- v111 on device (owner: touch on lock screen -> spinner,
+  lock>spinner twice, then spinner stuck; capture 20/20, logs
+  probe-log-b7128dd8/log-30dee4d9): swapsShown 5868, SpringBoard
+  signal 10 x3 (176 signal 10 total, dyld cache page unmapped);
+  v110 had signal 10 zero, swapsShown 15597. Bluetooth proven not
+  the cause: bt-uart found no owned enable GPIO channel for PPID
+  0x98d and finished, controller never powered, no HCI. Metallib
+  unused (no gate v111 mps line) but staged size grew RAM-resident
+  small image 28.2 -> 33.9 MB under chronic memory pressure.
+- GitHub: not updated - regression, no proven big change.
+
+## Probe v112 patch (2026-12-22)
+- v112 (small private patch into v76-full at v111, 25443800 bytes,
+  sha256 6a1456b77355d78a128866e096370e0e147e56e5f740e77d2b24529c427852e7;
+  banner v112, bootargs 337 bytes unchanged, RAM-only, no auto
+  reboot): only the staged share/mps/MPSImage-default.metallib
+  removed; small image 33890304 -> 28553216 bytes, 196 -> 195
+  files, all other files verified identical. Bluetooth wiring and
+  brh firmware kept, v110 baseline unchanged, gate renamed v112.
+  SHA256SUMS 19/19, zip integrity + extraction hash verified.
+- Screen expectation: lock -> Home + touch, FPS ~61/61, no spinner;
+  Bluetooth still will not open (enable GPIO channel gate pending),
+  widgets may stay white, Wi-Fi/sound unchanged. Not guaranteed;
+  per-boot dyld race not fully excluded, v112 log is the proof.
+  Device result pending; no flash/wipe.
+- GitHub: not updated - unproven on device, not a proven big change.
+
+## Probe v112 result + v113 baseline-restore patch (2026-12-22)
+- v112 on device twice: colour bars stuck both runs (owner photo),
+  logs probe-log-118e3c7d/log-4b458094: banner/gate v112 ran,
+  swapsShown 0, SpringBoard signal 6 x13 same pc-unslid
+  0x23cbf41fc every life, gate hidden line for SpringBoard absent
+  (v110 had it, swapsShown 15597, FPS 61/61, zero SB crash).
+  Metallib removal did not restore baseline; v111 bundle as a
+  whole (BT kernel wiring + brh firmware in small image) regressed.
+  BT never powered (no owned enable GPIO channel PPID 0x98d).
+- v113 (small private patch into v76-full at v112, 25237969 bytes,
+  sha256 150675e81e64e81b7d726364261d97d03a836270797a0f828cab487d5cddb7c7;
+  banner v113, bootargs 337 bytes unchanged, RAM-only, no auto
+  reboot): exact proven v110 kernel + small image restored, gate
+  v110->v113 same-length rename only (kernel 43, bundle/iconpool),
+  193 files, only bundle+iconpool changed vs v110, SHA256SUMS 19/19,
+  zip integrity + extraction verified. BT deferred to next gate.
+- Screen expectation: lock -> Home + touch, FPS ~61/61, widgets may
+  stay white, Wi-Fi/sound/BT unchanged. Not guaranteed.
+  Proof: banner v113, gate v113 hidden SpringBoard, swapsShown v110
+  range, no SpringBoard signal 6/10. Device result pending.
+- GitHub: not updated - regression restore, no proven big change.
+
+## Probe v113 result + v114 exact-bytes patch (2026-12-22)
+- v113 on device: colour bars, boot did not reach lock/Home
+  (owner photo, logs probe-log-a0849ab0/log-9b9fb742, capture
+  sent at 8/20): banner/gate v113 ran, swapsShown 0,
+  SpringBoard signal 6 x14 same pc-unslid 0x23cbf41fc,
+  gate hidden line only for cameracaptured, absent for
+  SpringBoard. v113 was exact v110 content with same-length
+  gate v110->v113 string rename in kernel/bundle/iconpool.
+- v114 (small private patch into v76-full at v113, 25238169
+  bytes, sha256 90dfb34d9077a459be3ffe8a4441b717b1e856ace8f38ff20dab7938437a96d5;
+  banner v114, bootargs 337 bytes unchanged, RAM-only, no
+  auto reboot): exact proven v110 kernel + small image bytes
+  restored with NO rename (gate lines say v110), isolating
+  whether the string rename / rebuilt image broke the
+  baseline or this is per-boot variance. SHA256SUMS 19/19,
+  zip integrity verified.
+- Screen expectation: lock -> Home + touch, FPS ~61/61 if
+  rename was the cause; colour bars may return if per-boot
+  race. Not guaranteed. Proof: banner v114, gate v110
+  hidden SpringBoard, swapsShown v110 range, no SB signal.
+  Device result pending; no flash/wipe.
+- GitHub: not updated - regression restore, no proven big change.
+
+## Probe v114 result + v115 trim patch (2026-12-22)
+- v114 on device (owner: unlock swipe -> spinner; logs
+  probe-log-ecb23abb/log-40e02a02): banner v114, gate v110 lines,
+  lock reached, swapsShown 3146, gate v110 hidden SpringBoard
+  present, reserve kept 2/2, FPS up to ~58 then 24/s spinner.
+  SpringBoard[32] signal 10 x1 (pc-unslid 0x1c3456260, far 0,
+  abort), freeMB 24-42. Exact proven v110 bytes also failed, so
+  the v113 gate rename was NOT the cause; per-boot variance under
+  chronic memory pressure is proven. Same log crash-loopers:
+  installcoordinationd signal 6 x12, adid signal 11 x12,
+  calaccessd signal 6 x7 (launchd respawn churn).
+- v115 (small private patch into v76-full at v114, 25237930 bytes,
+  sha256 0887be0fddf6e2c44d1fd84d06754f32d749ae95c86ccbb47ae996e800d54d7f;
+  banner v115, bootargs 337 bytes unchanged, RAM-only, no auto
+  reboot): exact v110 kernel; small image 28246016 bytes, 193
+  files, identical except libhakios-iconpool.dylib rebuilt
+  (51904 bytes) with gate v115 trim: SpringBoard-injected thread
+  SIGSTOPs only installcoordinationd/calaccessd/adid (proven
+  crash-loopers; SIGKILL would respawn), 10 rounds, plus gate
+  v115 memory free/wired/active/inactive/compressor log before/
+  after/final. Iconpool + ringer guards kept, gate v115 rename in
+  dylib only. SHA256SUMS 19/19, zip integrity + extraction verified,
+  replaceable v114 hashes dry-checked.
+- Screen expectation: lock -> Home + touch most likely, FPS
+  ~61/61, widgets may stay white, Wi-Fi/sound/BT unchanged. Not
+  guaranteed. Proof: banner v115, gate v115 trim stopped lines,
+  gate v115 memory, gate v110 hidden SpringBoard, swapsShown
+  v110 range, no SpringBoard signal. Device result pending.
+- GitHub: not updated - unproven, no proven big change.
+
+## Probe v115 result + v116 trim patch (2026-12-22)
+- v115 on device (owner video/photos + logs probe-log-10e3cb81/
+  log-b7577793): Home, Phone keypad, Control Center (blur, 67%
+  charging), Settings/About (iOS 27.2, iPhone 11 profile) reached;
+  widgets white (Notes/Photos), FPS overlay 0/61 idle to ~50/60 in
+  Settings, app-switcher Safari card white. Then spinner again:
+  swapsShown 13170, SpringBoard[32] signal 10 (pcRead err 14, dyld
+  page unmapped), freeMB 23-55, wire ~5.1 GB. Trim only stopped
+  calaccessd/adid every round; installcoordinationd never matched
+  (p_comm truncates long names) -- our defect. hybridsearchd
+  signal 5 x3 crash-loop; iconservicesagent abort writing (disk
+  full CoreData errors) in same log.
+- v116 (small private patch into v76-full at v115, 25238271 bytes,
+  sha256 4efab2815c841c6f9f74081201509d6e02cdd3bbf361abea00d9eee7e6672bc5;
+  banner v116, bootargs 337 bytes unchanged, RAM-only, no auto
+  reboot): exact v110 kernel; small image 28246016 bytes, 193
+  files, identical except iconpool dylib rebuilt (51952 bytes):
+  gate v116 trim prefix-matches crash-loopers (installcoordinationd/
+  calaccessd/adid/hybridsearchd) + account/store/location daemons
+  (itunesstored/akd/searchd/geod/carkitd/siriactionsd/duetexpertd/
+  medialibraryd), SIGSTOP only, starts 2 s, rounds every 10 s x30,
+  gate v116 memory log. SHA256SUMS 19/19, zip integrity verified,
+  replaceable v115 hashes dry-checked.
+- Screen expectation: lock -> Home + touch most likely, FPS ~61/61,
+  widgets may stay white, Wi-Fi/sound/BT unchanged. Not guaranteed.
+  Proof: banner v116, gate v116 trim/memory, gate v110 hidden
+  SpringBoard, swapsShown v110 range, no SpringBoard signal.
+  Device result pending; no flash/wipe.
+- GitHub: not updated - unproven, no proven big change.
+
+## Probe v116 result + v117 bsinit guard patch (2026-12-23)
+- v116 on device (owner: spinner stuck; logs probe-log-927df31d/
+  log-6a1d9dcc, capture 20/20): banner v116, swapsShown only 1556,
+  SpringBoard signal 10 in all 16 lives at same pc-unslid
+  0x180429bf4, symbolicated (ipsw dyld a2s, local 27.2 cache) to
+  libobjc iteratePropertyAttributes under property_copyAttributeValue
+  under +[BSAbstractDefaultDomain initialize] (frame unslid
+  0x18fdd93c4, IMP start 0x18fdd9198) under SBSystemAppMain. Died
+  before gate v110 hidden SpringBoard (absent; only cameracaptured)
+  and before trim ever ran (trim installed x16, memory/round lines
+  zero), freeMB 1347-1553 -- not the low-free road. Same boot mass
+  daemon signal-10 translation faults: 195 crashes total
+  (PosterBoard x58, backboardd/wifianalyticsd/symptomsd/rapportd/
+  accessoryd/sharingd x15 each) vs 12 in v110 good boot. Per-boot
+  dyld-cache fault road; SB-visible gate is that initialize.
+- v117 (small private patch into v76-full at v116, 25239131 bytes,
+  sha256 7bf12beddf6ca1c4eb86904effac76d466a3886843704008cc8fe3e0831e1c8f;
+  banner v117, bootargs 337 bytes unchanged, RAM-only, no auto
+  reboot): exact v110 kernel; small image 28246016 bytes, 193 files,
+  identical except iconpool dylib rebuilt (52000 bytes): gate v117
+  bsinit refuses +[BSAbstractDefaultDomain initialize] only on exact
+  IMP unslid 0x18fdd9198 match (dladdr+slide, void check, left-alone
+  log otherwise), sb-constructor memory log; trim/iconpool/ringer
+  unchanged. SHA256SUMS 19/19, zip integrity + extraction verified,
+  replaceable v116 hashes dry-checked.
+- Screen expectation: lock -> Home + touch, FPS ~61 if guard passes
+  the gate; spinner may stay/move later if defaults missing, widget
+  may stay white, Wi-Fi/sound/BT unchanged. Not guaranteed.
+  Proof: banner v117, gate v117 bsinit installed/refused, gate v117
+  trim/memory, gate v110 hidden SpringBoard, swapsShown v110 range,
+  no SpringBoard signal. Device result pending; no flash/wipe.
+- GitHub: not updated - unproven, no proven big change.
+
+## Probe v117 result + v118 WirelessRadioManager job removal (2026-12-23)
+- v117 on device: colour bars stuck (owner photo), logs
+  probe-log-b3f5efbe/log-006e216e, capture sent 7/20, log size
+  constant 209532 after panic. Kernel PANIC: userspace panic
+  unexpected exec of non-platform binary
+  /usr/sbin/WirelessRadioManagerd [80], ~2 s after launchd,
+  before any frame/fb-state/gate v117 line (zero gate v117 lines;
+  backboardd signal 10 early, SpringBoard started, no frame).
+  Binary in rootfs is adhoc signed (CD flags 0x2), no team id, so
+  miniamfi should mark it platform; marking failed that boot
+  (per-boot fault road; first such panic in all logs).
+- v118 (small private patch into v76-full at v117, 25239347 bytes,
+  sha256 ea759e2f3edd286da3ff4f0e9ba17d5e940c7c674a2f64274c01367f1115ef60;
+  banner v118, bootargs 337 bytes unchanged, RAM-only, no auto
+  reboot): exact v110 kernel; small image 28246016 bytes, 193
+  files, identical except iconpool dylib rebuilt (52000 bytes,
+  gate v118 bsinit/trim/memory, same guards) and
+  jobcache/launchd.plist with com.apple.WirelessRadioManager job
+  removed (489 -> 488 jobs; launchd takes jobs from this cache,
+  radio coex not needed while Wi-Fi/BT broken). SHA256SUMS 19/19,
+  zip integrity + extraction verified, replaceable v117 hashes
+  dry-checked, final APFS job count/absence verified.
+- Screen expectation: lock -> Home + touch most likely, FPS ~61;
+  spinner/colour bars may return on another per-boot fault, widget
+  may stay white, Wi-Fi/sound/BT unchanged. Not guaranteed.
+  Proof: banner v118, no WirelessRadioManager panic, gate v118
+  bsinit/trim/memory, gate v110 hidden SpringBoard, swapsShown
+  v110 range, no SpringBoard signal. Device result pending.
+- GitHub: not updated - unproven, no proven big change.
+
+## Probe v118 result + v119 bsinit fault-guard patch (2026-12-23)
+- v118 on device (owner: logo stuck, no FPS; logs
+  probe-log-6b79b940/log-77b2123a, capture 6/20): swapsShown 2,
+  SpringBoard signal 6 x13 same pc-unslid 0x23cbf41fc. Proven
+  cause: gate v118 bsinit refused +[BSAbstractDefaultDomain
+  initialize] and subclasses, then uncaught
+  NSInternalInconsistencyException "Class metadata map is
+  expected to have been initialized before using
+  SBMiscellaneousDefaults" every life. Refusing was our defect.
+- v119 (small private patch into v76-full at v118, 25240178
+  bytes, sha256 510ffca2271a4d7bfb8868c9b606055bc9ce465a13272be1a9b18bee06ddb43e;
+  banner v119, bootargs 337 bytes unchanged, RAM-only, no auto
+  reboot): exact v110 kernel; small image 28246016 bytes, 193
+  files, identical except iconpool dylib rebuilt (68800 bytes):
+  bsinit calls ORIGINAL initialize under SIGBUS/SIGSEGV guard,
+  retry x3 on per-boot dyld fault. WirelessRadioManager job
+  removal + trim kept. SHA256SUMS 19/19, zip integrity +
+  extraction verified, replaceable v118 hashes dry-checked.
+- Screen expectation: lock -> Home + touch most likely, FPS ~61;
+  spinner/logo may return on another per-boot fault, widget may
+  stay white, Wi-Fi/sound/BT unchanged. Not guaranteed. Proof:
+  banner v119, gate v119 bsinit original ran, no metadata
+  exception, gate v110 hidden SpringBoard, swapsShown v110 range.
+  Device result pending; no flash/wipe.
+- GitHub: not updated - unproven, no proven big change.
+
+## Probe v119 result + v120 trim-extended patch (2026-12-23)
+- v119 on device (owner: lockscreen unlock -> spinner; logs
+  probe-log-42fd72c9/log-304bdcd4, capture 20/20): banner v119,
+  bsinit original ran x4, gate v110 hidden SpringBoard present,
+  swapsShown 13215, fps ~60, freeMB 469, SpringBoard alive whole
+  capture (no SB signal). 138 daemon crashes; worst crash-loopers
+  chronod x17, symptomsd x15, CallHistorySyncHelper x15,
+  iconservicesagent x15 -- none in trim list. SB burning CPU,
+  main-queue ticks stalled (mq 29).
+- v120 (small private patch into v76-full at v119, 25240157 bytes,
+  sha256 fc5c5fa4e8f00d1df6375aaeec7b2babc3a3ac83ec5fdbfee91e5a365a9973eb;
+  banner v120, bootargs 337 bytes unchanged, RAM-only, no auto
+  reboot): exact v110 kernel; small image 28246016 bytes, 193 files,
+  identical except iconpool dylib rebuilt (68800 bytes): trim also
+  SIGSTOPs chronod/symptomsd/CallHistorySyncHelper/mobileassetd/
+  linkd/HeuristicInterpreter (iconservicesagent left alone, icons
+  need it). bsinit fault-guard + WirelessRadioManager removal kept.
+  SHA256SUMS 19/19, zip integrity + extraction verified, replaceable
+  v119 hashes dry-checked.
+- Screen expectation: lock -> Home + touch most likely, FPS ~61;
+  spinner may return on another per-boot fault, widget may stay
+  white, Wi-Fi/sound/BT unchanged. Not guaranteed. Proof: banner
+  v120, gate v120 trim SIGSTOP chronod/symptomsd, gate v120 bsinit
+  original ran, gate v110 hidden SpringBoard, swapsShown v110 range.
+  Device result pending; no flash/wipe.
+- GitHub: not updated - unproven, no proven big change.
+
+## Probe v120 result + v121 chronod-unfreeze patch (2026-12-23)
+- v120 on device (owner: Apple logo stuck, FPS 1/2; logs
+  probe-log-d67aa46e/log-400a06c6, capture 6/20): banner v120,
+  swapsShown 5, layers 1, bsinit original ran x4, gate v110 hidden
+  SpringBoard present, freeMB 626-912, SpringBoard alive whole
+  capture, no SB crash -- but main-queue/runloop ticks 0 throughout
+  (gate68/gate64 mq 0 rl 0), no window/frame. Of the v120 trim
+  additions only chronod[113] actually froze (symptomsd[97] and
+  mobileassetd[75] SIGSTOP refused every round; CallHistorySyncHelper
+  and HeuristicInterpreter never matched); linkd also froze. v119
+  with chronod unfrozen reached lock, swapsShown 13215. Early
+  chronod freeze is the one effective change correlating with SB
+  never ticking.
+- v121 (small private patch into v76-full at v120, 25240430 bytes,
+  sha256 dc005476672d166594b0512d5509a53da2794dbfaf6f1931680de5a9ddac91d4;
+  banner v121, bootargs 337 bytes unchanged, RAM-only, no auto
+  reboot): exact v110 kernel; small image 28246016 bytes, 193 files,
+  identical except iconpool dylib rebuilt (68848 bytes): chronod
+  left alone again, ineffective additions (symptomsd/
+  CallHistorySyncHelper/mobileassetd/HeuristicInterpreter) dropped,
+  linkd kept, refused log now carries errno. bsinit fault-guard +
+  WirelessRadioManager job removal kept. SHA256SUMS 19/19, zip
+  integrity + extraction verified, replaceable v120 hashes
+  dry-checked.
+- Screen expectation: lock -> Home + touch most likely, FPS ~61;
+  spinner/logo may return on another per-boot fault, widget may
+  stay white, Wi-Fi/sound/BT unchanged. Not guaranteed. Proof:
+  banner v121, gate v121 trim with NO chronod SIGSTOP line, gate
+  v121 bsinit original ran, gate v110 hidden SpringBoard, mq ticks
+  rising, swapsShown v110 range, no SpringBoard signal. Device
+  result pending; no flash/wipe.
+- GitHub: not updated - unproven, no proven big change.
+
+## Probe v121 result + v122 miniamfi adhoc-gate patch (2026-12-23)
+- v121 on device (owner: colour bars again; logs
+  probe-log-9fd9021f/log-a1caaa82, capture 8/20, log constant
+  151890 bytes): banner v121 ran. Kernel PANIC early:
+  userspace panic unexpected exec of non-platform binary
+  /System/Library/CoreServices/SpringBoard.app/SpringBoard [32],
+  proc 32 load code signature error 5, before any frame/gate
+  line. Same road as v117 WirelessRadioManagerd panic.
+  Cause: miniamfi_vnode_check_signature marked platform only
+  when CS_ADHOC bit set (tbz w8,#1 before team-id check); bit
+  missing that boot though SpringBoard is Apple's own signed
+  no-team binary.
+- v122 (small private patch into v76-full at v121, 25240619
+  bytes, sha256 af8d82dbdb94f87b5eb038da2c59a44e111adf8db372b1bfa493ae4869f70dbd;
+  banner v122, bootargs 337 bytes unchanged, RAM-only, no auto
+  reboot): v110 kernel with ONE instruction nop at file offset
+  0xa58940 (adhoc tbz -> nop; team-id check kept, third-party
+  binaries still not platform; binary diff vs v110 kernel is
+  exactly those 4 bytes, same size 20113616). Small image
+  28246016 bytes, 193 files, identical except iconpool dylib
+  gate v122 rename (68848 bytes); trim/bsinit fault-guard +
+  WirelessRadioManager job removal kept. SHA256SUMS 19/19, zip
+  integrity + extraction verified, replaceable v121 hashes
+  dry-checked. Kernel source kern_minimac.c aligned (no-team =>
+  platform regardless of adhoc bit).
+- Screen expectation: lock -> Home + touch most likely, FPS
+  ~61; spinner/logo/colour bars may return on another per-boot
+  fault, widget may stay white, Wi-Fi/sound/BT unchanged. Not
+  guaranteed. Proof: banner v122, no non-platform panic, gate
+  v122 bsinit original ran, gate v110 hidden SpringBoard,
+  swapsShown v110 range, no SpringBoard signal. Device result
+  pending; no flash/wipe.
+- GitHub: not updated - unproven, no proven big change.
+
+## Probe v122 result + v123 Bluetooth bus-1 gate patch (2026-12-23)
+- v122 on device: baseline stable (owner: unlock/Home/notification/
+  About/all buttons/ring ok, FPS max 61, widget white, sound none,
+  volume panel grey, Wi-Fi will not turn on, Settings Bluetooth page
+  does not open; logs probe-log-b86c3ec4/log-7c4132f1, capture 20/20,
+  swapsShown 15007, no SpringBoard signal, gate v122 bsinit/trim ran).
+- Bluetooth cause proven from DTB: BT_EN is pmh0104@9 gpio5
+  (ppid 0x98d) under spmi@c437000 = spmi1_bus, the arbiter SECOND
+  bus; v111 bt_uart searched only bus 0, and spmi.h bus-1 accessors
+  lacked the first-channel offset (channel_map/observer/write read
+  bus 0 entries again -- same defect kept vbat from finding the
+  charger USB input, "no channel" in v122 log).
+- v123 (small private patch into v76-full at v122, 25449162 bytes,
+  sha256 6eb146178ddd87d8751130a4f756b5e2d2fb6186828db6038d6ce3028d647eb0;
+  banner v123, bootargs 337 bytes unchanged, RAM-only, no auto
+  reboot): kernel rebuilt from source (BUILD_EXIT=0, 20113632 bytes,
+  sha256 30ecb56f9351582fb2e28f7ebf17e96028bce38698b3392f6a283264a7e8a779)
+  with bt-uart searching bus 1 too (gate v123 bt-uart bus/channel/
+  owner log), spmi.h bus-1 offset fixed, miniamfi source fix kept;
+  small image 28553216 bytes, 195 files: iconpool gate v123,
+  WirelessRadioManager job removed, phone's own brhbtfw20.tlv +
+  brhbtnv20.bin back in fw/ (private). SHA256SUMS 19/19, zip
+  integrity + extraction verified, replaceable v122 hashes dry-checked.
+- Screen expectation: lock -> Home + touch FPS ~61; Settings
+  Bluetooth page may open/toggle answer if HCI + firmware taken;
+  widget white, Wi-Fi/sound unchanged. Not guaranteed. Proof:
+  banner v123, gate v123 bt-uart bus 1 channel/owner, bt-uart
+  supply/sw-ctrl/HCI/firmware taken/controller handed to Darwin,
+  swapsShown v110 range, no SpringBoard signal. Device result
+  pending; no flash/wipe.
+- GitHub: not updated - unproven, no proven big change.
+
+## Probe v123 result + v124 BT_EN PPID fix (2026-12-23)
+- v123 on device: baseline stable (owner unlock/Home/notification/
+  About/buttons/ring ok, FPS max 61, widget white, sound none,
+  volume panel grey, Bluetooth page does not open; logs
+  probe-log-36c9d417/log-db60c70d, capture 20/20, swapsShown 15620).
+  BT_EN channel found bus 1 ch187, supplies/RF clock on, UART
+  loopback 5/5, but sw-ctrl low, CTS 1 RX 0, HCI_Reset no answer
+  all 4 sampling/flow ways, bring-up stopped, power down.
+- Cause proven from DTB: BT_EN is pmh0104@9 gpio5, peripheral
+  0x88+(5-1)=0x8c, PPID 0x98c. v123 drove 0x98d = gpio6, the FMD
+  clock-request INPUT pin, as output; real BT_EN stayed low, chip
+  in reset. Off-by-one in board config (our defect).
+- v124 (small private patch into v76-full at v123, 25448794 bytes,
+  sha256 9b67c67070785f35fead0009b4c2f63e18ae2c5bd23cc5f69e72724b96457730;
+  banner v124, bootargs 337 bytes unchanged, RAM-only, no auto
+  reboot): kernel rebuilt (BUILD_EXIT=0, 20113664 bytes, sha256
+  db7d98e0953006312bae00dfcbd199885001e9d52b21f8c2b33606d00e22c60c)
+  enable_ppid 0x98c, BT_EN DTB state complete (VIN1/no-pull/drive/
+  low/output/enable then high) with register readback log, sw-ctrl
+  input pull-down, gate v124; small image 28553216 bytes, 195 files,
+  iconpool gate v124, brh firmware in fw/, WirelessRadioManager job
+  removed. SHA256SUMS 19/19, zip integrity + extraction verified,
+  replaceable v123 hashes dry-checked.
+- Screen expectation: lock -> Home FPS ~61; Bluetooth page may
+  open/toggle answer if HCI+firmware taken; widget white, Wi-Fi/
+  sound unchanged. Not guaranteed. Proof: banner v124, PPID 0x98c
+  bus 1 channel 186, BT_EN readback high, sw-ctrl high, HCI answer,
+  firmware taken, controller handed to Darwin, swapsShown v110
+  range, no SpringBoard signal. Device result pending; no flash/wipe.
+- GitHub: not updated - unproven, no proven big change.
+
+## Probe v124 result + v125 BT delay patch (2026-12-23)
+- v124 on device: colour bars, logs probe-log-1aea484c/log-c931f2c8,
+  capture 4/20 log constant 132693. BT_EN PPID 0x98c bus1 ch186,
+  readback high, sw-ctrl high, HCI_Reset sent; then launchd.darwin
+  abort Library not loaded libSystem.B.dylib, initproc panic before
+  Home. Concurrent BT bring-up raced launchd dyld load.
+- v125 (small private patch into v76-full at v124, 25448817 bytes,
+  sha256 4d8b599e8d1a236aee00709288ad42548adcf7a67e5a3896b571212b0ea8e403;
+  banner v125, bootargs 337 unchanged, RAM-only, no auto reboot):
+  kernel rebuilt BUILD_EXIT=0, infiniti BT bring-up waits 45 s first
+  (was 0), gate v125; PPID/supplies/UART/firmware/trim/bsinit kept.
+  SHA256SUMS 19/19, zip integrity verified, replaceable v124 dry-check.
+- Screen: lock/Home FPS ~61 first; Bluetooth page may open after
+  45 s wait. Widget white, Wi-Fi/sound unchanged. Not guaranteed.
+  Proof: banner v125, gate v125 bt-uart waiting 45, BT_EN high,
+  sw-ctrl high, HCI/firmware taken, swapsShown v110 range.
+- GitHub: not updated - unproven.
+
+## Probe v125 result + v126 BT UART OE patch (2026-12-23)
+- v125 on device: baseline stable (owner: Home/FPS as before),
+  capture 20/20, swapsShown 15,864, Bluetooth page does not open.
+  Logs probe-log-5c553828/log-d7b1637e. BT bring-up after 45 s,
+  PPID 0x98c bus 1 channel 186, supplies/RF clock on, BT_EN readback
+  high, sw-ctrl high, UART loopback 5/5, but HCI_Reset unanswered on
+  all sampling/flow paths, then power down; bluetoothd got no
+  controller.
+- Cause proven from source+DTB: UART pins configured after BT_EN
+  with OE=0 and all pull-none, vs DTB active pulls
+  none/down/up/none (gpio24-27). Loopback is internal to GENI and
+  bypasses pins, so TX/RTS never reached the chip. Same OE gate
+  class as touch v84-v87.
+- v126 (small private patch into v76-full at v125, 25449652 bytes,
+  sha256 9b998af2990a994feef06e00a59bc3aaf6b6c230f49dcba1af3fed72dbb5a045;
+  banner v126, bootargs 337 unchanged, RAM-only, no auto reboot):
+  UART pins active before BT_EN with OE=1, DTB pulls exact, drive 2;
+  BT_EN low 50 ms, 150 ms after high; pin cfg/level, wl-reset
+  gpio16 and sw-ctrl cfg/level logged. 45 s delay, PPID, supplies,
+  UART 115200, brh firmware, trim/bsinit, baseline kept.
+  SHA256SUMS 19/19, zip integrity + extraction hash verified.
+- Screen: lock/Home FPS ~61 expected; after 45 s Bluetooth page may
+  open/toggle/list devices if HCI+firmware taken. Widget white,
+  Wi-Fi/sound unchanged. Not guaranteed. Proof: banner v126, pin OE
+  cfg, BT_EN/sw-ctrl high, HCI answer, firmware taken, controller
+  handed to Darwin, swapsShown v110 range, no SpringBoard signal.
+  Device result pending; no flash/wipe. GitHub not updated.
+
+## Probe v126 result + v127 cnss sw-ctrl/wlan-en patch (2026-12-23)
+- v126 on device: baseline ok, Bluetooth click FPS 0/61, page does
+  not open, widget white; logs probe-log-9784b963/log-52ced7ed,
+  capture 20/20. BT_EN PPID 0x98c bus1 ch186 readback high, sw-ctrl
+  high, UART pins cfg 0x204/0x205/0x207/0x204 levels 0111, loopback
+  5/5, HCI_Reset unanswered all 4 sampling/flow ways, power down.
+- Cause proven from DTB + pinctrl-kaanapali: wlan-en gpio16 active
+  state output-high/pull-up/16mA (cnss_wlan_en_active) but log cfg
+  0x1 level 0; sw-ctrl gpio18 mux wcn_sw_ctrl function 1
+  (PINGROUP(18,wcn_sw_ctrl,qup3_se3,...)) but v126 set function 0
+  pull-down input after BT_EN; gpio19 wcn_sw function 1 untouched.
+  UART pins 24 CTS/25 RTS/26 TX/27 RX function 1 correct.
+- v127 (small private patch into v76-full at v126, 25450276 bytes,
+  sha256 1b00a8d23552d0524cb64d2aabfd2e4d2fe88a5328e1a36f090df3c07f26d82b;
+  banner v127, bootargs 337 unchanged, RAM-only, no auto reboot):
+  kernel rebuilt BUILD_EXIT=0 (20113760 bytes, sha256
+  849e116ffc411074b15d0ecf7512b5bd22d5d6ec18d686c6ee1ffc710e7ca699);
+  before supplies/BT_EN gpio16 output-high, gpio18 fn1, gpio19 fn1,
+  cfg/level log, cleanup restores gpio16/19 (infiniti only);
+  small image 28553216 bytes 195 files, iconpool gate v127, brh
+  firmware, WirelessRadioManager job removed. SHA256SUMS 19/19,
+  zip integrity + extraction hash verified, replaceable v126 dry-check.
+- Screen: lock/Home FPS ~61 expected; after 45 s Bluetooth page may
+  open/toggle/list if HCI+firmware taken. Widget white, Wi-Fi/sound
+  unchanged. Not guaranteed. Proof: banner v127, wlan-en level 1,
+  sw-ctrl fn1 cfg, HCI answer, firmware taken, handed to Darwin.
+  Device result pending; no flash/wipe. GitHub not updated.
+
+## Probe v127 result + v128 SOL/wakeup/retry patch (2026-12-23)
+- v127 on device: capture 20/20, logs probe-log-b819ab5c/log-38d905f9.
+  gpio16 cfg 0x3c3 level 1, gpio18/19 fn1 cfg 0x204, BT_EN PPID 0x98c
+  bus1 ch186 readback high, sw-ctrl high, UART OE/pull cfg
+  0x204/0x205/0x207/0x204, loopback 5/5, HCI_Reset unanswered all
+  4 sampling/flow ways, power down. swapsShown 7636, SpringBoard
+  signal 10 x3 that boot (baseline weaker; per-boot unknown).
+- DTB rechecked: supplies and UART pulls exact. Remaining gates:
+  cnss sol_default host-SOL gpio204 pull-down untouched, dev-SOL
+  gpio205 unknown, UART qcom,wakeup-byte 0xfd never sent, settle
+  150 ms, only 1 retry round. Which is real is unproven.
+- v128 (small private patch into v76-full at v127, 25449630 bytes,
+  sha256 9d8e44ce7265fec1edf1d40ef137df9d0694c3eb4b5b769980fc57dd2658923c;
+  banner v128, bootargs 337 unchanged, RAM-only, no auto reboot):
+  kernel rebuilt BUILD_EXIT=0 (20113824 bytes, sha256
+  d259175f8b11a07cff085eca93cf59ebd71ce32ec2a082bd55b2f81d3f15021f);
+  gpio204 pull-down + gpio205 log, wakeup 0xfd before HCI_Reset,
+  settle 500 ms, 6 rounds 10 s apart, cleanup restores gpio204;
+  small image 28553216 bytes 195 files, iconpool gate v128, brh
+  firmware, WirelessRadioManager job removed. SHA256SUMS 19/19,
+  zip integrity + extraction hash verified, replaceable v127 dry-check.
+- Screen: lock/Home FPS ~61 expected; after 45 s Bluetooth page may
+  open/toggle/list if HCI+firmware taken. Widget white, Wi-Fi/sound
+  unchanged. Not guaranteed. Proof: banner v128, sol/wakeup log,
+  HCI answer, firmware taken, handed to Darwin. Device result
+  pending; no flash/wipe. GitHub not updated.
+
+## Probe v128 result + v129 BT-retry-revert/cameracaptured-trim patch (2026-12-23)
+- v128 on device: lockscreen then spinner alone; logs
+  probe-log-7be4b106/log-755f2c83, capture 20/20, swapsShown 7422
+  (stable ~15000), panel 120 Hz refresh 60, touch reports 48/posted 27,
+  freeMB ~380-400. SpringBoard signal 10 in 3 lives, chronod x17 and
+  cameracaptured x16 crash-loop. Bluetooth: sol204 pull-down, wakeup
+  0xfd, settle 500 ms, 6 rounds/24 HCI_Reset, no answer, power down.
+- Cause: SB crash + crash-loop daemon churn; SB crash during prolonged
+  BT retry, and 6 rounds proved no HCI benefit. chronod not frozen
+  (v120 early freeze stalled main queue).
+- v129 (small private patch into v76-full at v128, 25449819 bytes,
+  sha256 e7231a9677051a700e59781b372ea3c8663839fc11b707d3a4620d91a9647100;
+  banner v129, bootargs 337 unchanged, RAM-only, no auto reboot):
+  kernel rebuilt BUILD_EXIT=0 (20113824 bytes, sha256
+  ea7143ce983aa7c9c6d2de80d3080e4d61d3d9b748d6933e55609873240b9b34)
+  BT retry 6->1 round, gate v129; small image 28553216 bytes 195 files,
+  iconpool gate v129 trim adds cameracaptured SIGSTOP, brh firmware,
+  WirelessRadioManager job removed. SHA256SUMS 19/19, zip integrity +
+  extraction hash verified, replaceable v128 dry-check.
+- Screen: lock/Home FPS ~61, spinner should not return; Bluetooth may
+  open after 45 s. Widget white, Wi-Fi/sound unchanged. Not guaranteed.
+  Proof: banner v129, trim cameracaptured, HCI 1 round, swapsShown
+  v110 range, no SB signal. Device result pending; no flash/wipe.
+  GitHub not updated.
+
+## Probe v129 result + v130 FMD/ant-share patch (2026-12-23)
+- v129 on device: baseline stable (owner: others ok, Bluetooth click
+  FPS 0/60 hang, page does not open, widget white); logs
+  probe-log-9d914b6e/log-07dc8f9d, capture 13/20 partial but decisive,
+  swapsShown 12609, vsyncDelivered 15126, panel 120 Hz refresh 60,
+  FPS 60, touch reports 1574/posted 1138, battery 94.0%, no SB signal.
+  BT: BT_EN/sw-ctrl/gpio16/18/19/UART OE/loopback/sol/wakeup all proven,
+  HCI_Reset unanswered 4 ways, RX FIFO 0, power down; Preferences
+  bluetoothd never answers, signal 9 0x8badf00d.
+- DTB gates never applied v111-v129: wcn786x pinctrl-2 bt_fmd_clk_en
+  pmh0104 gpio6 (ppid 0x98d) input state, and cnss vdd-wlan-ant-share
+  L8B_E0 2.5 V supply never voted. Which is real is unproven.
+- v130 (small private patch into v76-full at v129, 25450629 bytes,
+  sha256 0ccf20d352616f4261c59cde53e3301d66a5df245d5a5aa1aa6cf6cb725212ac;
+  banner v130, bootargs 337 unchanged, RAM-only, no auto reboot):
+  kernel rebuilt BUILD_EXIT=0 (20113904 bytes, sha256
+  308a676113f27d73b72262fe4a71aa043f1aa37b3d3d4fbafb3ad5b697894765);
+  FMD channel search + DTB input state before BT_EN + status log,
+  7th supply L8B_E0 2500 mV; small image 28553216 bytes 195 files,
+  iconpool gate v130, brh firmware, WirelessRadioManager job removed.
+  SHA256SUMS 19/19, zip integrity + extraction hash verified,
+  replaceable v129 dry-check. REPORT-v130.txt 7-section detailed.
+- Screen: lock/Home FPS ~60 expected; after 45 s Bluetooth page may
+  open/toggle/list if HCI+firmware taken. Widget white, Wi-Fi/sound
+  unchanged. Not guaranteed. Proof: banner v130, FMD channel/status,
+  L8B_E0 supply, HCI answer, firmware taken, handed to Darwin.
+  Device result pending; no flash/wipe. GitHub not updated.
+
+## Probe v130 result + v131 baud-sweep/repulse patch (2026-12-23)
+- v130 on device: capture 20/20, swapsShown 15398, panel 120 Hz
+  refresh 60, FPS 61, touch reports 426/posted 338, battery 87.7%,
+  freeMB 30-78, baseline stable. BT: FMD status 1, L8B_E0 2500 mV,
+  BT_EN high, sw-ctrl high, UART cfg 204/205/207/204 levels 0111,
+  loopback 5/5, HCI_Reset 4 ways timeout, RX FIFO 0, status 41000,
+  CTS 0 TX 1 RX 1, power down; page hang FPS 0/60, widget white.
+  Chip alive but silent at 115200; FMD/ant-share were not the cause.
+- v131 (small private patch into v76-full at v130, 25452092 bytes,
+  sha256 b7677015e246dfa9ec1b4967c5c4a26f25add1ed9c78b03157c2fafda432b24a;
+  banner v131, bootargs 337 unchanged, RAM-only, no auto reboot):
+  kernel rebuilt BUILD_EXIT=0 (20114288 bytes, sha256
+  c57ca31fc7893c693b1553a71e9898cb1ef0088b08d5468a6ec942a896d9a08f);
+  infiniti 115200-only 4 ways replaced by baud sweep
+  115200/460800/921600/1000000/2000000/3000000 sampling 16 (7.3728 MHz
+  div4/div1, then RCG source 14.7456/16/32/48 MHz M/N div1, RX stopped
+  first), per baud pre-drain + wakeup 0xfd + HCI_Reset + EDL getver,
+  300 ms raw RX hex log each, RX-error read restart; phase A ascending,
+  one BT_EN repulse 500 ms low/1000 ms settle, phase B descending;
+  answered baud kept for getver/firmware/hand-over. Worst ~9 s in BT
+  thread after 45 s delay, baseline untouched, no long retry.
+  Small image 28553216 bytes 195 files, iconpool gate v131, brh
+  firmware, WirelessRadioManager job removed. SHA256SUMS 19/19,
+  zip integrity + extraction hash verified, replaceable v130 dry-check.
+  REPORT-v131.txt 7-section detailed.
+- Screen: lock/Home FPS ~61 expected; after ~60 s Bluetooth page may
+  open/toggle/list if a baud answers and firmware taken. Widget white,
+  Wi-Fi/sound unchanged. Not guaranteed. Proof: banner v131, per-baud
+  raw RX lines, repulse line, ANSWERED baud, firmware taken, handed
+  to Darwin, swapsShown baseline, no SpringBoard signal.
+  Device result pending; no flash/wipe. GitHub not updated.
+
+## Probe v131 result + v132 v130-kernel-restore patch (2026-12-23)
+- v131 on device: logo stuck, no FPS overlay; logs
+  probe-log-836b38db/log-749e3fa2, capture 6/20 partial but decisive,
+  swapsShown 2 (fb-state #1-#6), vsyncDelivered 701->5221, panel
+  120 Hz refresh 60, touch reports 145/posted 93, freeMB 868-890.
+  SpringBoard 12 lives signal 10 crash-loop (pc 2505bdae8 far 0
+  esr 56000080, pc-unslid 23cbe9ae8; gate64 mqTicks 0 rlTicks 0),
+  bsinit original ran, trim ran. Per-boot dyld fault; crash began
+  before BT bring-up, sweep not proven cause.
+- Bluetooth baud sweep complete and silent: 115200/460800/921600/
+  1000000/2000000/3000000 both phases + BT_EN repulse, every
+  pre-drain/HCI_Reset/EDL-getver raw 0 bytes RXFIFO 0, answered 0.
+  ROM baud ruled out. Chip alive (sw high, RX idle, CTS toggled on
+  repulse), TX-path/SE18 routing/clock gates remain unproven.
+- v132 (small private patch into v76-full at v131, 25450911 bytes,
+  sha256 bfe0571b7774124d8fe63ce8ad0fef31e33563212627dcddd7a5bb50c6699e6c;
+  banner v132, bootargs 337 unchanged, RAM-only, no auto reboot):
+  exact proven v130 kernel restored (20113904 bytes, sha256
+  308a676113f27d73b72262fe4a71aa043f1aa37b3d3d4fbafb3ad5b697894765),
+  sweep removed; small image 28553216 bytes 195 files, iconpool
+  gate v132 rename only, brh firmware, WirelessRadioManager job
+  removed. SHA256SUMS 19/19, zip integrity + extraction hash
+  verified, replaceable v131 dry-check. REPORT-v132.txt 7-section.
+- Screen: lock/Home FPS ~61 expected; Bluetooth page hang expected
+  again (no BT fix in this patch), widget white, Wi-Fi/sound
+  unchanged. Not guaranteed. Proof: banner v132, gate v130 bt-uart,
+  gate v132 bsinit, swapsShown baseline range, no SB signal.
+  Device result pending; no flash/wipe. GitHub not updated.
+
+## Probe v131 second boot + v133 RFR/TX-pad/OE patch (2026-12-23)
+- v131 second boot: baseline stable, logs probe-log-fb093051/
+  log-12e652c5, capture 17/20, swapsShown 12002, vsyncDelivered
+  15124, panel 120 Hz refresh 60, touch reports 456/posted 297,
+  battery 87.9%, freeMB 107, SpringBoard signal 10 x0. Same v131
+  kernel as logo-stuck first boot: per-boot dyld fault confirmed.
+- Bluetooth: baud sweep silent both phases again (36 raw-0 lines,
+  RXFIFO 0, CTS 0 RFR 0 TX 1 RX 1 sw 1), page does not open.
+  ROM baud ruled out twice. Remaining gates: RTS level 1
+  deasserted (manual RFR never set), TX pad toggling unproven
+  (loopback internal), UART pins OE=1 vs working wcn6750 OE=0.
+- v133 (small private patch into v76-full at v131 or v132,
+  25452073 bytes, sha256
+  de788abb4c078b7e0690451f782fc439f6b22abecddabfa753feb8b3ec82a4e3;
+  banner v133, bootargs 337 unchanged, RAM-only, no auto reboot):
+  kernel rebuilt BUILD_EXIT=0 (20114248 bytes, sha256
+  01ea23b47660800df18c2ee996ef6d6383c333eebaf071f37ea3dc4564bc3eef);
+  sweep removed; wrapper dump, manual RFR ready (SE 0x2ac bit31),
+  TX pad sample at 2400 baud, HCI raw, OE=0 pins retry, repulse
+  sampling32 getver; small image 28553216 bytes 195 files,
+  iconpool gate v133, brh firmware, WirelessRadioManager job
+  removed. SHA256SUMS 19/19, zip integrity + extraction hash
+  verified, replaceable v131+v132 hashes dry-checked.
+  REPORT-v133.txt 7-section detailed.
+- Screen: lock/Home FPS ~61 expected; after 45 s Bluetooth page
+  may open/toggle/list if HCI answers. Widget white, Wi-Fi/sound
+  unchanged. Not guaranteed. Proof: banner v133, manual RFR RTS
+  level, TX pad transitions, HCI answer, firmware taken, handed
+  to Darwin. Device result pending; no flash/wipe. GitHub not updated.
+
+## Probe v133 result + v134 GPU widget/MPS patch (2026-12-23)
+- Owner: Bluetooth later, GPU first. v133 log probe-log-62f11820/
+  log-fea09e06, fb-state #14 swapsShown 10026 vsyncDelivered 12410
+  panelHz 120 refreshHz 60 freeMB 162; Bluetooth page still does
+  not open, widget white.
+- v134 (small private patch into v76-full at v133, 25810874 bytes,
+  sha256 a325c2b7b1a086f39a49d4b4eb44fa04d13b696038823f1f6386ea49e54a7930;
+  banner v134, bootargs 337 unchanged, RAM-only, no auto reboot):
+  proven v130 kernel restored; WidgetRenderer_Default unhidden
+  (hidden Spotlight,SpringBoard,iconservicesagent only); MPSImage
+  default.metallib 18328388 bytes staged share/mps, gate v134 mps
+  NSBundle redirect in HakiosMetal; dead fw/qca6750+fw/gen71100
+  removed, small image 20578304 bytes (v133 28553216, delta
+  -7974912) memory-neutral; iconpool gate v134. SHA256SUMS 19/19,
+  zip integrity + extraction hash verified, replaceable v133
+  dry-check. REPORT-v134.txt 7-section detailed.
+- Screen: lock/Home FPS ~61 expected; widget may render content/
+  blur. Bluetooth/Wi-Fi/sound/camera unchanged, 120Hz not in patch.
+  Proof: banner v134, gate v134 mps redirect, swapsShown baseline,
+  no SpringBoard signal. Device result pending; no flash/wipe.
+  GitHub not updated.
+
+## Probe v134 result + v135 MPS resourcePath/bundlePath patch (2026-12-23)
+- v134 on device: capture 20/20, swapsShown 13750, vsyncDelivered
+  17775, panel 120 Hz refresh 60, touch reports 3039/posted 2263,
+  battery ~79.9%, no SpringBoard signal/panic. Widget white + blink.
+  WidgetRenderer_Default signal 6 x498 same pc 24d01c1fc esr 56000080
+  after device line; gate v134 mps redirect installed x499 but zero
+  redirect hits: MPS does not look up default.metallib via NSBundle
+  pathForResource/URLForResource, so staged metallib never reached it.
+- v135 (small private patch into v76-full at v134, 25812719 bytes,
+  sha256 785a00acefe4217ba9e8ebee18f189c936d1023602a5866229f5e21bcf314563;
+  banner v135, bootargs 337 unchanged, RAM-only, no auto reboot):
+  MPSImage resourcePath/bundlePath hooks return /hakios/share/mps,
+  share/mps/default.metallib symlink added, any default.metallib
+  lookup logged gate v135; small image 20578304 bytes unchanged size,
+  proven v130 kernel, iconpool gate v135. SHA256SUMS 19/19, zip
+  integrity + extraction hash verified, replaceable v134 dry-check.
+  REPORT-v135.txt 7-section detailed.
+- Screen: lock/Home FPS ~61 expected; widget may render content/blur.
+  Bluetooth/Wi-Fi/sound/camera unchanged. Proof: banner v135, gate
+  v135 mps lookup/resourcePath, no WidgetRenderer signal 6.
+  Device result pending; no flash/wipe. GitHub not updated.
+- v135 FULL zip (owner asked full zip 2026-12-23):
+  infiniti-ramboot-probe-v135-full-PRIVATE.zip, 4552075042 bytes,
+  sha256 88ff6c0f07187fe6cd363aec97994dcedb762ff75fea8daaf8c1be4f691d5712;
+  consolidated v135 (v76-full base + v77 board.dts + v135 kernel/
+  small/probe.ps1/SHA256SUMS + REPORT-v135.txt + নির্দেশ.txt),
+  banner v135, bootargs 337, RAM-only, no auto reboot, private.
+  Staging SHA256SUMS 19/19 OK, zip integrity (unzip -t) OK,
+  extracted small-file hashes match. Run: extract to fresh folder,
+  fastboot, 1-probe.cmd, capture 20/20. Device result pending;
+  no flash/wipe. GitHub not updated.
+
+## Probe v135 result + v136 RenderBox metallib patch (2026-12-23)
+- v135 on device (full zip): capture 17/20, swapsShown 12971,
+  vsync 15125, panel 120 Hz refresh 60, touch reports 2876/posted
+  2221, battery 66.9%, freeMB 130, no SpringBoard signal. Video:
+  Home, Weather/Calendar widget white, FPS 23/61 then 5/60.
+- Root cause proven: WidgetRenderer_Default signal 6 x464 same pc
+  2500281fc esr 56000080; gate v135 lookup bundle com.apple.RenderBox
+  x930, but redirect only answered MPSImage, RenderBox metallib
+  stripped in image. MPSImage lookup never came.
+- v136 (small private patch into v76-full at v135, 27076153 bytes,
+  sha256 ea08c0a7115bdfe6970a36132b7b309cd0e53df7272395abc30d9cd75cff7609;
+  banner v136, bootargs 337 unchanged, RAM-only, no auto reboot):
+  RenderBox default+archive metallib staged share/renderbox
+  (1948604+833040 bytes, 27.2 rootfs hashes verified), redirect +
+  resourcePath/bundlePath for com.apple.RenderBox, MPSImage kept;
+  small image 21848064 bytes (v133 28553216, still smaller);
+  proven v130 kernel, iconpool gate v136. SHA256SUMS 19/19, zip
+  integrity + extraction hash verified, replaceable v135 dry-check.
+  REPORT-v136.txt 7-section detailed.
+- Screen: lock/Home FPS ~61 expected; widget may render content/blur.
+  Bluetooth/Wi-Fi/sound/camera unchanged. Proof: banner v136, gate
+  v136 renderbox, no WidgetRenderer signal 6. Device result pending;
+  no flash/wipe. GitHub not updated.
+
+## Probe v136 result + v137 trim-interval patch (2026-12-23)
+- v136 on device: unlock spinner; logs probe-log-cbfcac70/
+  log-079a7806, capture 8/20 partial decisive, swapsShown 3476,
+  vsync 6986, panel 120 Hz refresh 60, touch reports 155/posted 135,
+  freeMB 44-219. RenderBox redirect HIT (default.metallib ->
+  share/renderbox), WidgetRenderer signal 6 x0 (was x464 v135) --
+  RenderBox gate passed. But SpringBoard signal 10 pc-unslid
+  18041aac8 far 0 esr 56000080, WidgetRenderer signal 10 x2,
+  several widget/Spotlight signal 10 esr 82/92000007: per-boot
+  memory/dyld fault pattern (cf v131 first boot). installcoordinationd
+  signal 6 x12 crash-loop inside 10 s trim-round gap, never frozen.
+- v137 (small private patch into v76-full at v136, 27076290 bytes,
+  sha256 7b40b11aae4bfb86439a9db689924fd919e4174c343cd6ab2e4942e89a5a8252;
+  banner v137, bootargs 337 unchanged, RAM-only, no auto reboot):
+  trim rounds every 2 s for first 15 rounds then 10 s; RenderBox+MPS
+  metallib, WidgetRenderer unhide, proven v130 kernel, small image
+  21848064 bytes unchanged size; gate v137 rename both dylibs rebuilt.
+  SHA256SUMS 19/19, zip integrity + extraction hash verified,
+  replaceable v136 dry-check. REPORT-v137.txt 7-section detailed.
+- Screen: lock/Home FPS ~61 expected; widget may render content/blur.
+  Bluetooth/Wi-Fi/sound/camera unchanged. Proof: banner v137, gate
+  v137 trim installcoordinationd SIGSTOP, renderbox redirect, no SB
+  signal, swapsShown baseline. Device result pending; no flash/wipe.
+  GitHub not updated.
+
+## Probe v137 result + v138 iconservicesagent-unhide patch (2026-12-23)
+- v137 on device: capture 20/20, swapsShown 15787, vsyncDelivered
+  17741, panel 120 Hz refresh 60, touch reports 1872/posted 1387,
+  battery 3828 mV 63.3% -> 3765 mV 57.4%, freeMB 26-166 (#20 113),
+  buttons power/volume/action PRESSED, no SpringBoard/WidgetRenderer
+  signal, no panic. WidgetRenderer_Default[232] RenderBox redirect
+  hit default+archive, Metal device Adreno 840, turnip 43 buffers
+  124 MB, m2v c192 FAIL f11. Baseline stable, widget gate proven.
+  iconservicesagent[85] still hidden, one abort namespace 18 code
+  0x5 file-write. Bluetooth bluetoothd never answers, unchanged.
+- v138 (small private patch into v76-full/v135-full at v137,
+  27076169 bytes, sha256
+  db076dbaef9293b24557dbcb829f0113802ab2a0d3af3cc8a87f5ce3d648f387;
+  banner v138, bootargs 337 unchanged, RAM-only, no auto reboot):
+  HM_HIDDEN Spotlight,SpringBoard,iconservicesagent ->
+  Spotlight,SpringBoard (iconservicesagent shown device, one process;
+  RenderBox/MPS metallib staged + redirect proven in v137);
+  small image 21848064 bytes unchanged size, proven v130 kernel,
+  gate v138 both dylibs rebuilt. SHA256SUMS 19/19, zip integrity +
+  extraction hash verified, replaceable v137 dry-check.
+  REPORT-v138.txt 7-section detailed.
+- Screen: lock/Home FPS ~61 expected; icons may render GPU path,
+  widget as v137. Bluetooth/Wi-Fi/sound/camera/120Hz unchanged.
+  Proof: banner v138, hidden list without iconservicesagent,
+  iconservicesagent device line, mps lookup bundle, no signal,
+  swapsShown baseline. Device result pending; no flash/wipe.
+  GitHub not updated.
+
+## Probe v138 result + v139 CoreImage/IconRendering metallib patch (2026-12-23)
+- v138 on device: capture 20/20, swapsShown 15723, vsyncDelivered
+  17841, panel 120 Hz refresh 60, touch reports 1982/posted 1439,
+  battery 3824 mV 62.9% -> 3758 mV 56.9%, freeMB #20 303, no
+  SpringBoard signal. Video: Home icons coloured, FPS 39-59/61,
+  Safari/Phone/Settings open; Weather/Calendar widget white/grey,
+  Settings icon row blank grey squares, FPS dips 5-6/61.
+- iconservicesagent unhide proven: device Adreno 840, RenderBox
+  redirect hit. But signal 11 crash-loop pid 84/262/265/324, same
+  pc 1a8c8a82c far 0x28 esr 92000045 x1 0, immediately after
+  Failed to load ci_stdlib/ci_filters/ci_raw_stitchable Metal
+  library (24 ci load fails). IconRendering default.metallib
+  lookup x2, no redirect hit (only RenderBox x16). WidgetRenderer
+  same pid, no signal, FAIL f16 pipeline archive miss, widget white.
+- v139 (small private patch into v76-full/v135-full at v138,
+  23737992 bytes, sha256
+  7e51e8978c1ded5071e28bb8758d97e6f88cdc35687347809bad7da533ccf36b;
+  banner v139, bootargs 337 unchanged, RAM-only, no auto reboot):
+  CoreImage ci_stdlib/ci_filters/ci_raw_stitchable staged
+  share/coreimage + com.apple.CoreImage redirect, IconRendering
+  default+binary staged share/iconrendering + redirect/resourcePath;
+  hook logs every metallib lookup; MPSImage staged removed (no
+  MPSImage lookup v134-v138), small image 21848064 -> 18219008
+  bytes memory-neutral; proven v130 kernel, gate v139 both dylibs
+  rebuilt. SHA256SUMS 19/19, zip integrity + extraction hash
+  verified, replaceable v138 dry-check. REPORT-v139.txt 7-section.
+- Screen: lock/Home FPS ~61 expected; Settings icons may render,
+  widget content unproven. Bluetooth/Wi-Fi/sound/camera/120Hz
+  unchanged. Proof: banner v139, gate v139 ci/IconRendering lookup
+  + redirect hit, no Failed to load ci, no iconservicesagent
+  signal 11, swapsShown baseline. Device result pending; no
+  flash/wipe. GitHub not updated.
+
+## Probe v139 result + v140 variance-retest patch (2026-12-23)
+- v139 on device: probe-log-a54ecb4a capture 6/20 partial decisive,
+  log-ed168f50 swapsShown 11, panel 120 Hz refresh 60, touch reports
+  869/posted 506, logo stuck. SpringBoard signal 10 x3 lives pc
+  19d8c1288 pc-unslid 18521d288 far 0 esr 56000080. freeMB
+  919->90->76->206.
+- v139 GPU gate passed: iconservicesagent signal 11 x0, Failed to
+  load ci x0, IconRendering default+binary redirect hit, RenderBox
+  hit. Baseline per-boot dyld/memory fault regression (cf v131/v136);
+  one boot one sample, no proven v139 config defect.
+- v140 (small private patch into v76-full/v135-full at v139,
+  23738188 bytes, sha256
+  364af1162b78c7e9d239dbbe1cfe4daa170c9a5c65773b4564ff9fdbf57b28a4;
+  banner v140, bootargs 337 unchanged, RAM-only, no auto reboot):
+  only gate/banner rename v139->v140 in both dylibs (rebuilt,
+  HakiosMetal 22888000, iconpool 68848, same sizes); no new feature,
+  no guessed fix, variance retest on proven v139 config.
+  RenderBox+IconRendering+CoreImage metallib staged, MPS not staged,
+  proven v130 kernel, small image 18219008 bytes same size.
+  SHA256SUMS 19/19, zip integrity + extraction hash verified,
+  replaceable v139 dry-check. REPORT-v140.txt 7-section detailed.
+- Screen: Home FPS ~61 expected if variance boot passes; logo/spinner
+  may repeat, not guaranteed. Bluetooth/Wi-Fi/sound/camera/120Hz
+  unchanged. Proof: banner v140, gate v140, swapsShown baseline,
+  no SpringBoard signal 10, iconservicesagent signal 11 / Failed ci
+  stay x0. Device result pending; no flash/wipe. GitHub not updated.
+
+## Probe v139 second boot + v141 SpringBoard-unhide/MPS patch (2026-12-23)
+- v139 second boot: Home reached, widget white, no log (owner report;
+  capture/swaps/FPS unknown for that boot). v140 retest not needed.
+- v141 (small private patch into v76-full/v135-full at v139 or v140,
+  29058120 bytes, sha256
+  85090609d446879051ae73c055f7c4b5c6b9badf59e50a47426fbaadc7b04450;
+  banner v141, bootargs 337 unchanged, RAM-only, no auto reboot):
+  HM_HIDDEN Spotlight,SpringBoard -> Spotlight only (SpringBoard shown
+  device, one process); MPSImage default.metallib 18328388 bytes staged
+  share/mps + default.metallib symlink + redirect (v102 signal-6 cause);
+  RenderBox/IconRendering/CoreImage staged as v139; small image
+  18219008 -> 23851008 bytes (still below v133 28553216, memory-neutral);
+  proven v130 kernel, gate v141 both dylibs rebuilt. SHA256SUMS 19/19,
+  zip integrity + extraction hash verified, replaceable v139+v140
+  dry-check. REPORT-v141.txt 7-section detailed.
+- Screen: Home FPS ~61 expected; widget content/blur may come, not
+  guaranteed; spinner/logo may repeat. Bluetooth/Wi-Fi/sound/camera/
+  120Hz unchanged. Proof: banner v141, gate v141 redirect installed,
+  SpringBoard device line, MPSImage lookup hit, no SpringBoard signal,
+  swapsShown baseline. Device result pending; no flash/wipe.
+  GitHub not updated.
+
+## Probe v141 result + v142 HM_SHOWN SpringBoard patch (2026-12-23)
+- v141 on device: capture 7/20 partial decisive, logs
+  probe-log-1d367605/log-c7ed55e2, swapsShown 4, vsyncDelivered 767,
+  panel 120 Hz refresh 60, freeMB 906, SpringBoard[32] alive cpuMs
+  551->3733, signal 10/11 x0, panic x0, touch reports 0. No
+  HakiosMetal[SpringBoard] device line, no MPSImage lookup; lookups
+  only backboardd QuartzCore/HDRProcessing. Stall shape cf v104 boot2.
+- Root cause proven, our defect: v141 removed SpringBoard from
+  HM_HIDDEN, but restricted road hm_shown() only shows backboardd +
+  HM_SHOWN + non-Apple apps, and SpringBoard was not in HM_SHOWN.
+  The v141 GPU change never took effect.
+- v142 (small private patch into v76-full/v135-full at v141,
+  29058093 bytes, sha256
+  1cec268e98f4c67fdc706a832353370adf38d48da59522baaf60ed7a109acc77;
+  banner v142, bootargs 337 unchanged, RAM-only, no auto reboot):
+  HM_SHOWN ...MediaRemoteUI -> ...MediaRemoteUI,SpringBoard;
+  HM_HIDDEN Spotlight unchanged; MPS+RenderBox+IconRendering+CoreImage
+  staged as v141; small image 23851008 bytes same size; proven v130
+  kernel; gate v142 both dylibs rebuilt, HM_SHOWN string verified in
+  binary. SHA256SUMS 19/19, zip integrity + extraction hash verified,
+  replaceable v141 dry-check. REPORT-v142.txt 7-section detailed.
+- Screen: Home FPS ~61 expected; widget content/blur may come, not
+  guaranteed; spinner/logo may repeat. Bluetooth/Wi-Fi/sound/camera/
+  120Hz unchanged. Proof: banner v142, HakiosMetal[SpringBoard] device
+  line, MPSImage lookup hit, no SpringBoard signal, swapsShown baseline.
+  Device result pending; no flash/wipe. GitHub not updated.
+
+## Probe v142 result + v143 baseline-restore patch (2026-12-23)
+- v142 on device: logo then black screen FPS 1/2; logs
+  probe-log-284e474e/log-ad175529, capture 7/20 partial decisive,
+  swapsShown 4 (fb-state #1-#7), vsyncDelivered 616 frozen, panel
+  120 Hz refresh 60, freeMB 950-1006, battery 3775 mV 57.5%,
+  SpringBoard[32] alive cpuMs 546->3639, signal 10/11 x0, panic x0,
+  touch reports 0. No HakiosMetal[SpringBoard] device line, no
+  MPSImage lookup; lookups only backboardd QuartzCore/HDRProcessing.
+  Same stall as v141 (swapsShown 4); SpringBoard-shown change never
+  exercised either boot.
+- v143 (small private patch into v76-full/v135-full at v142,
+  23737953 bytes, sha256
+  81ba07c0bd7ff3bafcb716a225911b5a53a7e1da3e18a505c070524ae804b8ea;
+  banner v143, bootargs 337 unchanged, RAM-only, no auto reboot):
+  exact v139 config restore -- HM_HIDDEN Spotlight,SpringBoard,
+  HM_SHOWN without SpringBoard, MPSImage not staged, small image
+  23851008 -> 18219008 bytes (v139 size, delta 0);
+  RenderBox+IconRendering+CoreImage staged kept, proven v130 kernel,
+  gate v143 both dylibs rebuilt, binary strings verified.
+  SHA256SUMS 19/19, zip integrity + extraction hash verified,
+  replaceable v142 dry-check. REPORT-v143.txt 7-section detailed.
+- Screen: Home FPS ~61 expected, widget white expected, icons
+  coloured; spinner/logo/black may repeat, not guaranteed.
+  Bluetooth/Wi-Fi/sound/camera/120Hz unchanged. Proof: banner v143,
+  gate v143 redirect, swapsShown baseline, no SpringBoard signal.
+  Device result pending; no flash/wipe. GitHub not updated.
+
+## Probe v143 result + v144 widget-extension trim patch (2026-12-23)
+- v143 on device: logo blink then stuck, FPS 0/3; logs
+  probe-log-427c84ca/log-7d35a8e3, capture 7/20 partial decisive,
+  swapsShown 2->8->17->20 frozen (fb-state #4-#7 lastSwapAgeMs
+  10453->55456), vsyncDelivered 701->5994, panel 120 Hz refresh 60,
+  touch reports 8/posted 6, battery 3755 mV 55.0% -> 3696 mV,
+  freeMB 911->259->385, panic x0. SpringBoard signal 10 x14
+  (pid 32 pc-unslid 1a9b47d3c far 0 esr 56000080, then 197/236/275/
+  293/328/363, then 369-384 esr 92000047 far 1f0733340) -- logo
+  blink is the SB crash-loop. Total crash lines 137, widget-name
+  crashes 60, iconservicesagent signal 10 x6, dmd x9, chronod x4,
+  accountsd x3. Trim rounds only ever stopped searchd/carkitd/
+  cameracaptured; widget extensions were not in the trim list.
+  v139 config restore did not restore baseline: churn + per-boot
+  dyld variance is the main suspect, not one config change.
+- v144 (small private patch into v76-full/v135-full at v143,
+  23738182 bytes, sha256
+  9ebc144854aaa670407ab18f17a259520e1a1b654944d56c7882327ddb0c0887;
+  banner v144, bootargs 337 unchanged, RAM-only, no auto reboot):
+  trim adds accountsd+dmd and SIGSTOPs any process with "Widget"
+  in p_comm except WidgetRenderer (never SB/backboardd/
+  iconservicesagent/chronod); v139 config otherwise exact --
+  HM_HIDDEN Spotlight,SpringBoard, MPS not staged,
+  RenderBox+IconRendering+CoreImage staged, small image 18219008
+  bytes delta 0, proven v130 kernel, gate v144 both dylibs rebuilt
+  (HakiosMetal 22888000, iconpool 68880), binary strings verified.
+  SHA256SUMS 19/19, zip integrity + extraction hash verified,
+  replaceable v143 dry-check. REPORT-v144.txt 7-section detailed.
+- Screen: Home FPS ~61 expected if churn was the gate, widget
+  white expected (extensions frozen), logo/spinner may repeat,
+  not guaranteed. Bluetooth/Wi-Fi/sound/camera/120Hz unchanged.
+  Proof: banner v144, gate v144 trim widget-extension SIGSTOP
+  count, swapsShown baseline, no SpringBoard signal 10.
+  Device result pending; no flash/wipe. GitHub not updated.
+
+## Probe v144 FULL package (2026-12-24)
+- Consolidated full package built on owner request ("last er ta
+  full file dao"): `infiniti-ramboot-probe-v144-full-PRIVATE.zip`,
+  4550004125 bytes, sha256
+  `c6e1eb7489669073efc70efd5be44557b0ce31e06a371647b488f14c58b572ab`.
+  Fresh separate folder `infiniti-ramboot-probe-v144-full/` inside
+  the zip (22 files + 2 dirs, uncompressed 4680286804 bytes):
+  system-0..8.chunk, v144 kernel/small image/probe.ps1 exactly as
+  the v144 patch, board, bootargs 337, loader.efi,
+  probe-loader.img, 1-probe.cmd, SHA256SUMS.txt, REPORT-v144.txt,
+  নির্দেশ.txt. Banner v144, RAM-only, no flash/wipe, no auto
+  reboot, private. No patch apply step.
+- Verified: staging folder SHA256SUMS 19/19 OK; `unzip -t`
+  integrity OK; fresh extraction SHA256SUMS 19/19 OK again.
+- Device result still pending; GitHub not updated (owner: push
+  after seeing v144 result).
+
+## Probe v145 extra crash-looper trim + GPU census patch (2026-12-25)
+- Owner asked new build ("tumi notun build dao") before v144 device
+  result. v145 (small private patch into v76-full/v135-full/v144-full
+  at v144, 23739270 bytes, sha256
+  1e79490e47f67888b7d56d23efbf19cd99435d056aa2b7a4076f3b9cfd8451c0;
+  banner v145, bootargs 337 unchanged, RAM-only, no auto reboot):
+  v144 config exact (HM_HIDDEN Spotlight,SpringBoard, MPS not staged,
+  RenderBox/IconRendering/CoreImage staged, proven v130 kernel, small
+  image 18219008 bytes delta 0). Changes in libhakios-iconpool only
+  (68880 -> 68976 bytes; HakiosMetal rebuilt gate v145, same 22888000):
+  trim adds v143-proven crash-loopers not covered by v144 Widget
+  substring/list -- symptomsd (x4; v119 x15, v120 SIGSTOP refused),
+  NewsTag x4, NewsToday2 x3, LauncherControlE x2 (prefix match);
+  com.apple.mobile x5 + AccessibilityCon x5 left alone (truncated
+  identity unknown), chronod/iconservicesagent never frozen.
+  Instrumentation (UniXNU-iceland audit GPU step 1): per-round
+  "gate v145 census" (procs/widgetExt/widgetExtStopped/trimList/
+  trimStopped/WidgetRenderer+icon+chronod p_stat, 4=SSTOP) before
+  that round's freezes, plus one-time SpringBoard
+  "gate v145 metallib-visibility" stat/access of 7 staged metallibs.
+  No SpringBoard unhide (v141/v142 regression road), no BT/Wi-Fi.
+  SHA256SUMS 19/19, zip integrity + extraction hash verified,
+  replaceable v144 dry-check. REPORT-v145.txt 7-section detailed.
+- Screen: Home FPS ~61 expected if churn was the gate, widget white
+  expected, logo/spinner may repeat, not guaranteed.
+  Bluetooth/Wi-Fi/sound/camera/120Hz unchanged. Proof: banner v145,
+  census + metallib-visibility lines, new trim SIGSTOP count,
+  swapsShown baseline, no SpringBoard signal 10. Device result
+  pending; no flash/wipe. GitHub not updated.
+
+## Probe v145 result + v146 bsinit no-retry patch (2026-12-25)
+- v145 on device (owner: logo then spinner before lock, FPS 0/25;
+  logs patch-log-c07e7477/probe-log-742dc257/loader-log-06ee34f9/
+  log-2c19580e, capture 20/20, patch applied OK from v135-full):
+  swapsShown 1691 frozen, lastSwapAgeMs 117558, panel 120 refresh 60,
+  freeMB ~1394, panic 0. SpringBoard signal 9 x59, every life right
+  after "gate v145 bsinit: +[PTDefaults initialize] fault caught
+  attempt 1/3, retrying" (pc-unslid 0x18c82340c esr f200b001 brk,
+  exit ns19 code1); attempt 2/3 never printed. PTDefaults fault in no
+  earlier log (v137 baseline bsinit x5 PTDefaults x0 SB signal x0
+  swaps15787). cmdline metal=0 gpu=0 gl=0 overridden by gate v111
+  metal default-on, same as baseline -- not the cause. Metallib
+  visibility 7/7 readable x59. Census/trim rounds never ran (trim
+  installed x59, round lines 0): SB died before trim sleep(2) every
+  life. backboardd signal10 x15 + daemon mass crash = per-boot dyld
+  fault road.
+- Root cause: bsinit retry re-enters half-initialized PTDefaults and
+  aborts; caught fault became certain death x59.
+- v146 (small private patch, any v76-v145 folder, 23739373 bytes,
+  sha256 3057c05fa5a8eb92c781c71e7aed2de39685060a35658641c04b2a8f7566a655;
+  banner v146, bootargs 337, RAM-only, no auto reboot): v145 config
+  exact. Binary patch on proven v145 iconpool (toolchain src deleted
+  2026-12-25 cleanup; source change also in v146/inject_iconpool-v146.c):
+  cmp attempt #3->#1 at 0x65fc+0x6628 (fault -> giving up, no retry),
+  trim sleep(2) call nop at 0x67d8 (census round0 immediate),
+  v145->v146 strings both binaries, ldid re-sign, sizes unchanged
+  (iconpool 68976, HakiosMetal 22888000). APFS rebuilt from v145 image
+  via refs/hakios-sunfish-tools tools/apfs, only 2 binaries changed,
+  small image 18219008 delta 0. SHA256SUMS 19/19, zip integrity +
+  extraction verified, replaceable v145 dry-check. REPORT-v146.txt.
+  Drive Muse/OnePlus 15 iOS subfolder (1bu02csS4EF26Hd32ey5wLCbNCUGtx4Wz):
+  patch 1lxSx9U3-uPuYmw009TGl76_QK2eKGJIX, report 1yKktuGrWeRL4BX5t9R_zwoRSaTWpGTPw.
+- Screen: lock/Home FPS~61 expected if PTDefaults gate passes, widget
+  white expected, spinner/logo may repeat (per-boot fault), not
+  guaranteed. BT/Wi-Fi/sound/camera/120Hz unchanged. Proof: banner
+  v146, census round0, bsinit giving up without SB signal9, swaps
+  baseline. Device result pending; no flash/wipe. GitHub not updated.
+
+## Probe v146 result + v147 accountsd-unfreeze patch (2026-12-25)
+- v146 on device (owner: logo ~0.5s then black; logs
+  patch-log-9c5332e3/probe-log-b60d7834/log-de09fb6f, capture >=6/20):
+  census round 0-20, sbPid 32 alive whole capture, SpringBoard crash 0
+  (v145 signal9 x59 cured), bsinit x1 four defaults ok, PTDefaults 0.
+  backboardd[37] signal10 x1 before trim, respawn [111]. swap-present
+  #1/#2 surface, #3/#4 clear, vsync callback cleared x1, swapsShown 4
+  layers 0x0 lastSwapAgeMs 72559, panel 120 refresh 60. gate68 mq/rl 0,
+  sbprobe mqTicks 0 x30: SB main thread synchronous wait, stack #20+
+  frozen (180b18e34/180afd9e4/1a49784bc, no symbols in log).
+  Display clear sequence also in v137 baseline, then present resumed;
+  v146 no present after clear.
+- Suspect: immediate trim froze accountsd[67] round 0 before bsinit/
+  any swap; v137 never froze accountsd (trim after bsinit, only
+  searchd/carkitd/cameracaptured). Same class as v120 chronod freeze
+  (SB alive, ticks 0, logo). dmd/linkd froze round5, after black
+  already -- not primary. backboardd early crash = per-boot variance
+  candidate. accountsd cause hypothesis, not proven (no symbols).
+- v147 (small private patch, any v76-v146 folder, 23739545 bytes,
+  sha256 ac5a403f5ecde3d12e0426ea7a7a01cdae3f6cdcb46421150af22da0e3b259de;
+  banner v147, bootargs 337, RAM-only, no auto reboot): v146 config
+  exact, bsinit no-retry + immediate census kept, dmd still frozen.
+  Only change: trim string accountsd->noaccount in iconpool binary
+  (same size 68976, ldid re-sign), gate v147 strings both binaries.
+  APFS rebuilt from v146, only 2 binaries changed, small image
+  18219008 delta 0. SHA256SUMS 19/19, zip integrity + extraction
+  verified, replaceable v146 dry-check. REPORT-v147.txt.
+- Screen: lock/Home FPS~61 expected if accountsd gate, widget white
+  expected, black/logo/spinner may repeat, not guaranteed.
+  BT/Wi-Fi/sound/camera/120Hz unchanged. Proof: banner v147, census
+  round0, NO SIGSTOP accountsd, mqTicks rising, swaps baseline.
+  Device result pending; no flash/wipe. GitHub not updated.
+
+## Probe v155 result + v156 global refresh word patch (2026-12-25)
+- v155 on device (logs probe-log-7d560fd5/log-ebb551f9, capture 8/20
+  partial): banner v155, published refresh 60 line, refreshHz 60,
+  swapsShown 1256 frozen lastSwapAgeMs 48108, chronod signal10 x3,
+  SpringBoard signal10 x2 then respawn crash-loop far 0x2079466b8,
+  alloc fail 0. v154 baseline swaps 15485.
+- Root cause own patch defect: 8 mov w12,#120 sites are the real
+  publish path (publishModes/stateLog/present/show/armVSync x2/vsync/
+  swapNotifications, disasm verified), but csel picks global display
+  config refresh word when 1..240; word was 60 at kernel file
+  0x27a300 (VA 0x727e300), so default 120 never won. Crash not from
+  120 (never published, no alloc fail), per-boot variance class.
+- v156 (small private patch, any v76-v155 folder, 23740809 bytes,
+  sha256 a960feca28f2b90960fa3e7c912c675cd65646ed1c7c28e2d6b71f777a2f0ad1;
+  banner v156, bootargs 337, RAM-only, no auto reboot): only change
+  global refresh word 60->120, 8 default sites kept, fb_hz still
+  overrides. Kernel sha256 20b4045218fe3e3637f5e48fd601791ae40ee0c224da730b107d94e04485a415.
+  APFS from v155, 2 binaries gate v156, delta 0. SHA256SUMS 19/19,
+  zip integrity + extraction verified. REPORT-v156.txt.
+  Drive Muse/OnePlus 15 iOS subfolder (1bu02csS4EF26Hd32ey5wLCbNCUGtx4Wz):
+  patch 1MK5LE4jV-dVJYarCyKbOgwliMQRcvxdp, report 1fqSmwuBmST98rDwvu1tiFz3NDuImtRjT.
+- Screen: lock/Home/Settings, swipe FPS may pass 61 toward 120,
+  widget white expected, alloc-fail black/spinner possible now that
+  120 really publishes, not guaranteed. BT/Wi-Fi/sound unchanged.
+  Proof: published refresh 120 line, refreshHz 120, vsync ~1800/15s,
+  alloc fail count, swaps baseline. Device result pending; no
+  flash/wipe. GitHub not updated.
+
+## Probe v156 result + v157 baseline restore (2026-12-25)
+- v156 on device: unlock/Home, FPS overlay 61, then spinner from Home.
+  Log log-d4bff68a capture 20/20: published refresh 120, refreshHz 120,
+  panelHz 120, vsyncDelivered 35667 (~1808/15s), swapsShown 7391,
+  alloc fail 1. Present capped exactly 60.2 fps (61 frames/1011ms),
+  spinner period 23.9 fps. v154 baseline swaps 15485.
+- FPS cap: kernel publish correct (mode refresh 120<<16, vsync payload
+  duration 199999 ticks), backboardd/CA presents every 2nd vsync
+  (divider 2), likely iPhone12,1 60Hz profile / ProMotion capability;
+  exact property unproven.
+- Spinner chain: Spotlight signal10 x5 crash-loop, then SpringBoard
+  signal10 x2 (esr 56000080), chronod x1, powerexceptionsd x12 after
+  (trim-listed but spawned after census stopped, never SIGSTOP).
+  120 not proven crash cause, alloc fail ~0, but zero gain + below
+  baseline, so revert per stability gate.
+- v157 (small private patch, any v76-v156 folder, 23740985 bytes,
+  sha256 a2d4a0c4f7aae9a589679ad44b5d4e6f7a8eee252e1e31d089f927aa800cdca4;
+  banner v157, bootargs 337, RAM-only, no auto reboot): exact v154
+  baseline kernel restored (sha256 308a6761...), APFS from v156 with
+  2 gate-v157 binaries, delta 0. SHA256SUMS 19/19, zip integrity +
+  extraction verified. REPORT-v157.txt. Drive Muse/OnePlus 15 iOS:
+  patch 10dIBElXKe2g267ROHmkXzDcj6Ro6QyKW, report 1lYi109s1e28oNN7ZTRiAsYmPbHLKEDAo.
+- Screen: lock/Home/Settings, FPS ~61, widget white expected.
+  Proof: published refresh 60, refreshHz 60, swaps baseline, crash count.
+  Device result pending; no flash/wipe. GitHub not updated.
+
+## Probe v157 result + v158 lsd trim patch (2026-12-25)
+- v157 on device: logo stuck. Log log-f0f2d404 (1925 lines, capture
+  4/20 partial): census round 0-17, sbPid 32 alive, SpringBoard crash 0,
+  swapsShown 2 layers 0x1 lastSwapAgeMs 56401, refreshHz 60 panelHz 120,
+  freeMB min 28. Crash xpcproxy signal10 x10, lsd signal10 x4,
+  backboardd signal10 x1. Same v154 baseline config (swaps 15485) --
+  per-boot variance is now the main gate.
+- Divergence after census round 5 (rounds 0-5 identical to v154):
+  lsd[64] signal10 pc 20fbe660c esr 92000007, respawn lsd[127/128/129]
+  same pc; SpringBoard cpuMs 1823 threads 7 main-wait (v154: 10990,
+  threads 50). xpcproxy x10 after backboardd death, generic launcher,
+  never frozen. Census stops round 30 (v156 powerexceptionsd spawned
+  after stop, never SIGSTOP).
+- v158 (small private patch, any v76-v157 folder, 23741048 bytes,
+  sha256 839775ab3f800a0c91a397f568a8872a25aca0bee74c98d84cde9199a53ef687;
+  banner v158, bootargs 337, RAM-only, no auto reboot): trim slot
+  installcoordinationd (0 SIGSTOP in all logs, offset 0x7c54) -> lsd;
+  census rounds 30->90 (cmp w20,#0x1e->#0x5a at 0x697c, disasm verified);
+  gate v158 strings both binaries, ldid re-sign, sizes unchanged.
+  Kernel exact v154/v157, refresh 60, archive gate open, widgets frozen,
+  accountsd/chronod untouched, bsinit no-retry. APFS delta 0.
+  SHA256SUMS 19/19, zip integrity + extraction verified. REPORT-v158.txt.
+  Drive Muse/OnePlus 15 iOS: patch 1dT-auH3ifd8I8qnJr8Vnqy0oiw1UlUfR,
+  report 1LChbgS0KjJA9jn3gpkM6eSYUUEBXovl7 (private, size verified).
+- Screen: lock/Home/Settings FPS~61 expected if lsd churn was the gate,
+  widget white expected, logo/spinner may repeat (lsd freeze wait risk /
+  variance), not guaranteed. Proof: SIGSTOP lsd, census round>29,
+  swaps baseline, crash count. Device result pending; no flash/wipe.
+  GitHub not updated.
+
+## v159 GPU Spotlight unhide (2026-12-25, result pending)
+- User order: GPU first, Bluetooth later. v158 untested; its lsd trim +
+  census 90 kept in v159.
+- HakiosMetal hidden "Spotlight,SpringBoard" -> "SpringBoard" only;
+  shown last slot MediaRemoteUI -> Spotlight. Same-size binary patch,
+  ldid re-signed, memory-neutral (small image 18219008 delta 0),
+  archive-miss gate open, SpringBoard still hidden (v141-143 regression),
+  widgets frozen, refresh 60 baseline kernel 308a6761.
+- Bluetooth deferred to next version: kernel source/toolchain deleted in
+  2026-12-25 cleanup; iceland-exact BT sequence needs source rebuild,
+  not a binary patch. Firmware stays private.
+- Patch 23741201 bytes sha256
+  8b7a0ab0c68767d6e0a74a39fb890cc4c52cf08b943e297447902a2273e1b7d3,
+  SHA256SUMS 19/19, zip integrity + extraction verified. RAM-only.
+
+## v159 result + v160 lsd trim revert (2026-12-25)
+- v159 logo stuck, swapsShown 2, crash 0, census round 26, SIGSTOP
+  lsd[64] x27, SpringBoard cpuMs 2904 thread 7 wait. Spotlight never
+  spawned (no HakiosMetal[Spotlight] line) — GPU unhide untested, not
+  the cause. lsd freeze = synchronous-wait deadlock (accountsd/chronod
+  pattern); v157 second boot reached Home without lsd freeze.
+- v160: trim slot lsd -> nolsd only; Spotlight GPU unhide + census 90
+  kept, refresh 60, widgets frozen. Patch 23741288 bytes sha256
+  f24c99193c6790c871bb7d1cd713cea143b85910cf66f5c2f0143d4faaba56d6,
+  SHA256SUMS 19/19, zip integrity + extraction verified. RAM-only.
+
+
+- v160 result (2026-12-26): Home stable, icons colored, FPS ~61,
+  Search/Spotlight blur/Siri Suggestions/keyboard, Control Center,
+  Settings opens with no spinner, widgets white. Log capture 20/20,
+  swapsShown 15306, layers 0x1, refreshHz 60, panelHz 120,
+  freeMB 158. Spotlight Metal (metal_m2v default-on, Adreno 840
+  device) proven; no Spotlight/SpringBoard crash. Baseline stable
+  on that boot; per-boot variance remains the main gate.
