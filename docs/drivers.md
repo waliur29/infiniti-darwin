@@ -3,6 +3,7 @@
 Evidence rule: a driver is "proven" only from device logs, photos
 or video. Everything else is unknown. All boots are RAM-only
 (`fastboot boot`); nothing is flashed, wiped or repartitioned.
+Current proven state: **v160** (2026-12-26).
 
 ## Touch — Synaptics S3910 (`drivers/touch/synaptics.c`)
 
@@ -20,7 +21,7 @@ or video. Everything else is unknown. All boots are RAM-only
   128-byte tail ignored (v89/v90, correct coordinates).
 - Proven: reports 1705, undecodable 0, posted 1200 (v90 log);
   unlock to Home Screen with working touch (owner video
-  2026-12-22).
+  2026-12-22), still working at v160.
 
 ## Display — framebuffer / vsync (kernel patch)
 
@@ -32,7 +33,35 @@ or video. Everything else is unknown. All boots are RAM-only
   (v57/v58); Darwin 27 CoreAnimation needs the libhakios VBL-bit
   hook (v56).
 - Proven: frame commit from v65, steady lock screen v76-full,
-  Home Screen v90. GPU acceleration is not proven.
+  Home Screen v90, FPS ~61 at v160 on a 60 Hz published UI clock
+  over a 120 Hz panel scan. Publishing 120 Hz works (v156) but
+  presentation stays capped near 60 fps; 165 Hz needs a DSI panel
+  mode switch that does not exist yet.
+
+## GPU — Adreno 840 + Turnip/metal2vulkan
+
+- Kernel gen8 GPU driver with gen80200 firmware (bring your own);
+  Metal via Turnip + metal2vulkan (HakiosMetal).
+- Metal device shown to: backboardd (compositing, dock blur),
+  WidgetRenderer, iconservicesagent (colored icons), Spotlight
+  (proven v160: `metal_m2v` default-on + Adreno 840 device line,
+  Search blur/Siri Suggestions/keyboard on video).
+- Pipeline archive-miss gate open (v151): pipelines compile on an
+  archive miss instead of being refused.
+- **Not proven / not done:** SpringBoard's Metal device stays
+  hidden — unhiding needs the MPSImage metallib staged, with no
+  memory-neutral staging path yet; widgets stay white (extensions
+  frozen, data/timeline gate unsolved); Settings scroll ghosting
+  remains. Full GPU is **not** claimed.
+
+## Battery / buttons
+
+- Battery percentage and charging state reported (v100, still
+  shown at v160); FPS overlay max 61/61 (v110).
+- Action-button single press goes Home; power menu on
+  Power+Volume Up/Down; ring toggle no longer brings a spinner.
+  Volume panel does not appear on Volume Up/Down alone (no audio
+  route yet).
 
 ## Userspace gates (libhakios patch)
 
@@ -41,6 +70,10 @@ or video. Everything else is unknown. All boots are RAM-only
 - `flashlight_check` no-op instead of an AVFlashlight swizzle
   (every swizzle version regressed; v76-full steady, exception 0).
 - SpringBoard clean-exit park in kernel (v79) for blink boots.
+- bsinit no-retry (half-initialised defaults class must not be
+  re-entered); widget extensions and crash-looper daemons frozen.
+- **Never freeze synchronous-wait daemons** (accountsd, chronod,
+  lsd) — proven deadlock (black/logo screen, main queue dead).
 
 ## Loader / UEFI
 
@@ -53,9 +86,11 @@ or video. Everything else is unknown. All boots are RAM-only
 - Bootargs are exactly 337 bytes (`configs/bootargs.txt`);
   longer bootargs panicked on device (v73).
 
-## Not proven
+## Not proven (v160)
 
-GPU (Adreno 840), Wi-Fi, audio, sensors, camera, cellular,
-physical buttons, `iPhone19,7` identity, boot menu, installer.
-Per-boot SpringBoard crash race (logo blink/stuck) still occurs
-on some boots.
+Bluetooth (page does not open), Wi-Fi (does not turn on), sound
+(no output route), camera (no app/driver), sensors, cellular,
+120 Hz presentation, 165 Hz, full GPU / SpringBoard Metal,
+colored widgets, `iPhone19,7` identity, boot menu, installer.
+Per-boot variance (spinner/logo/black screen on some boots) is
+real under RAM-boot memory pressure.
